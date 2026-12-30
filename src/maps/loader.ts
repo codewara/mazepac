@@ -9,6 +9,10 @@ export const CHAR_MAP: Readonly<Record<string, TileType>> = {
   '=': 'tunnel',
   P: 'spawnPac',
   G: 'spawnGhost',
+  /** Blinky spawn (same tile kind as G; scan order decides pursuer/flanker). */
+  B: 'spawnGhost',
+  /** Decorative interior (hollow-letter pockets): non-playable, no pellets. */
+  x: 'decor',
 };
 
 const CHAR_OF: Readonly<Record<TileType, string>> = {
@@ -19,6 +23,7 @@ const CHAR_OF: Readonly<Record<TileType, string>> = {
   tunnel: '=',
   spawnPac: 'P',
   spawnGhost: 'G',
+  decor: 'x',
 };
 
 /** Parse rows of ASCII into a Grid. All rows must be the same length. */

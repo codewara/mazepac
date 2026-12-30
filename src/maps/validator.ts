@@ -1,4 +1,4 @@
-import { isWalkable, tileAt, type Grid, type Position } from '../core/types';
+import { isWalkable, tileAt, wrapStep, type Grid, type Position } from '../core/types';
 
 export interface ValidationReport {
   /** True when there are no errors (unreachable tiles). Dead ends are warnings. */
@@ -12,20 +12,18 @@ export interface ValidationReport {
 
 function openNeighborCount(grid: Grid, x: number, y: number): number {
   let n = 0;
-  const w = grid.width;
-  const left = (x - 1 + w) % w;
-  const right = (x + 1) % w;
-  if (isWalkable(grid, { x: left, y })) n++;
-  if (isWalkable(grid, { x: right, y })) n++;
-  if (y > 0 && isWalkable(grid, { x, y: y - 1 })) n++;
-  if (y < grid.height - 1 && isWalkable(grid, { x, y: y + 1 })) n++;
+  for (const dir of ['up', 'right', 'down', 'left'] as const) {
+    const p = wrapStep(grid, { x, y }, dir);
+    if (p) n++;
+  }
   return n;
 }
 
 /**
  * Full validation:
  *  - reachability flood-fill from spawnPac (fallback: first open tile),
- *  - dead-end detection (wrap-aware neighbor counting),
+ *    strict tunnel-only wrap, decorative-interior tiles excluded,
+ *  - dead-end detection (wrap-aware neighbor counting) → warnings, not errors,
  *  - sanity warnings (missing spawns, zero pellets).
  */
 export function validateGrid(grid: Grid): ValidationReport {
@@ -33,13 +31,11 @@ export function validateGrid(grid: Grid): ValidationReport {
   let pacSpawn: Position | null = null;
   let ghostSpawns = 0;
   let pellets = 0;
-  let openCount = 0;
 
   for (let y = 0; y < grid.height; y++) {
     for (let x = 0; x < grid.width; x++) {
       const t = tileAt(grid, x, y);
-      if (t === 'wall') continue;
-      openCount++;
+      if (t === 'decor') continue;
       if (t === 'pellet' || t === 'powerPellet') pellets++;
       if (t === 'spawnPac' && !pacSpawn) pacSpawn = { x, y };
       if (t === 'spawnGhost') ghostSpawns++;
@@ -50,7 +46,7 @@ export function validateGrid(grid: Grid): ValidationReport {
   if (ghostSpawns === 0) warnings.push('no spawnGhost tile');
   if (pellets === 0) warnings.push('no pellets');
 
-  // Reachability flood-fill (4-neighbors, horizontal wrap).
+  // Reachability flood-fill (4-neighbors, strict tunnel-only wrap).
   const reachable = new Set<number>();
   const root = pacSpawn ?? firstOpen(grid);
   if (root) {
@@ -58,15 +54,9 @@ export function validateGrid(grid: Grid): ValidationReport {
     reachable.add(root.y * grid.width + root.x);
     while (queue.length > 0) {
       const cur = queue.pop()!;
-      const neighbors: Position[] = [
-        { x: (cur.x - 1 + grid.width) % grid.width, y: cur.y },
-        { x: (cur.x + 1) % grid.width, y: cur.y },
-        { x: cur.x, y: cur.y - 1 },
-        { x: cur.x, y: cur.y + 1 },
-      ];
-      for (const n of neighbors) {
-        if (n.y < 0 || n.y >= grid.height) continue;
-        if (!isWalkable(grid, n)) continue;
+      for (const dir of ['up', 'right', 'down', 'left'] as const) {
+        const n = wrapStep(grid, cur, dir);
+        if (!n || !isWalkable(grid, n)) continue;
         const key = n.y * grid.width + n.x;
         if (reachable.has(key)) continue;
         reachable.add(key);
@@ -79,11 +69,16 @@ export function validateGrid(grid: Grid): ValidationReport {
   const deadEnds: Position[] = [];
   for (let y = 0; y < grid.height; y++) {
     for (let x = 0; x < grid.width; x++) {
-      if (!isWalkable(grid, { x, y })) continue;
+      const t = tileAt(grid, x, y);
+      if (t === 'wall' || t === 'decor') continue;
       const key = y * grid.width + x;
       if (!reachable.has(key)) unreachable.push({ x, y });
       else if (openNeighborCount(grid, x, y) <= 1) deadEnds.push({ x, y });
     }
+  }
+
+  for (const d of deadEnds) {
+    warnings.push(`dead end at (${d.x},${d.y})`);
   }
 
   return {
