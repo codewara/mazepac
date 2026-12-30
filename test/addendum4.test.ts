@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COLLISION_BOX, createEngine, detectCollision } from '../src/core';
+import { SPRITE_RATIOS } from '../src/ui';
 import { parseAscii } from '../src/maps/loader';
 
 /**
@@ -40,6 +41,23 @@ describe('addendum 4: collision box = 0.85·cell (both sprites)', () => {
     expect(
       detectCollision({ x: 75.5, y: 12 }, { x: 0, y: 12 }, { x: 0, y: 12 }, { x: 75.5, y: 12 }),
     ).toBe('swapped');
+  });
+});
+
+describe('addendum 4: sprite visual sizes = design ratios of the cell', () => {
+  it('Pac 28×30 and ghost 32×34 on a 40×40 cell (renderer draws ratio × CELL)', () => {
+    // Design units: cell 40×40; Pac 28×30; ghost 32×34; collision 34×34.
+    expect(SPRITE_RATIOS.pac.w * 40).toBe(28);
+    expect(SPRITE_RATIOS.pac.h * 40).toBe(30);
+    expect(SPRITE_RATIOS.ghost.w * 40).toBe(32);
+    expect(SPRITE_RATIOS.ghost.h * 40).toBe(34);
+    expect(COLLISION_BOX * 40).toBe(34);
+    // Rendered size = ratio × cell (CELL = 16 canvas px in the renderer).
+    const CELL = 16;
+    expect(SPRITE_RATIOS.pac.w * CELL).toBeCloseTo(11.2);
+    expect(SPRITE_RATIOS.pac.h * CELL).toBeCloseTo(12);
+    expect(SPRITE_RATIOS.ghost.w * CELL).toBeCloseTo(12.8);
+    expect(SPRITE_RATIOS.ghost.h * CELL).toBeCloseTo(13.6);
   });
 });
 

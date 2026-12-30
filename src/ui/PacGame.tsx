@@ -27,6 +27,17 @@ const TICK_MS = 100;
 /** Pixels per ASCII cell (canvas units; CSS scales the whole board). */
 const CELL = 16;
 
+/**
+ * Sprite visual sizes as ratios of the cell (addendum 4 — design units:
+ * cell 40×40; Pac 28×30 → 0.70×0.75; ghost 32×34 → 0.80×0.85; the shared
+ * 34×34 collision box → 0.85 lives in core as COLLISION_BOX). The renderer
+ * draws every sprite at ratio × CELL, centered on its lattice position.
+ */
+export const SPRITE_RATIOS = {
+  pac: { w: 0.7, h: 0.75 },
+  ghost: { w: 0.8, h: 0.85 },
+} as const;
+
 export interface PacGameProps {
   /** Grid object or ASCII rows. */
   map: Grid | string[];
@@ -227,7 +238,8 @@ export function PacGame(props: PacGameProps): JSX.Element {
         }
       }
 
-      // Pellets on the half-cell lattice (power pellets bigger, corner cells).
+      // Pellets (addendum 3: one per open corridor tile at its center;
+      // power pellets bigger, balanced corners).
       for (const p of engine.pellets) {
         ctx.fillStyle = '#ffd9a0';
         ctx.beginPath();
@@ -313,7 +325,11 @@ export function PacGame(props: PacGameProps): JSX.Element {
               ? 'blinky-left'
               : 'blinky-right';
         const img = imagesRef.current.get(key);
-        if (img) ctx.drawImage(img, x, y, CELL, CELL);
+        if (img) {
+          const gw = SPRITE_RATIOS.ghost.w * CELL;
+          const gh = SPRITE_RATIOS.ghost.h * CELL;
+          ctx.drawImage(img, x + (CELL - gw) / 2, y + (CELL - gh) / 2, gw, gh);
+        }
       });
 
       // Pac (chomp alternates the mouthed sprite with the closed circle).
@@ -330,14 +346,16 @@ export function PacGame(props: PacGameProps): JSX.Element {
               : 'pac';
         const img = imagesRef.current.get(key);
         if (img) {
+          const pw = SPRITE_RATIOS.pac.w * CELL;
+          const ph = SPRITE_RATIOS.pac.h * CELL;
           if (facing === 'up' || facing === 'down') {
             ctx.save();
             ctx.translate(x + CELL / 2, y + CELL / 2);
             ctx.rotate(facing === 'up' ? -Math.PI / 2 : Math.PI / 2);
-            ctx.drawImage(imagesRef.current.get('pac-right') ?? img, -CELL / 2, -CELL / 2, CELL, CELL);
+            ctx.drawImage(imagesRef.current.get('pac-right') ?? img, -pw / 2, -ph / 2, pw, ph);
             ctx.restore();
           } else {
-            ctx.drawImage(img, x, y, CELL, CELL);
+            ctx.drawImage(img, x + (CELL - pw) / 2, y + (CELL - ph) / 2, pw, ph);
           }
         }
       }
