@@ -138,7 +138,7 @@ export class Engine {
   private ghostSpeed: number;
   private state: EngineState;
   private desiredDir: Direction;
-  /** Remaining pellets on the half-cell lattice (keyed by lattice position). */
+  /** Remaining pellets (keyed by lattice position; regular pellets sit at tile homes). */
   private pelletMap: Map<string, LatticePellet>;
   /** Per-ghost lattice waypoint queues (internal; not part of the snapshot). */
   private queues: LatticePos[][];

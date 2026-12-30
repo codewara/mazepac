@@ -90,7 +90,7 @@ export function latticeStep(grid: Grid, pos: LatticePos, dir: Direction): Lattic
   return { x, y };
 }
 
-/** A pellet on the half-cell lattice. `power` = one of the 4 corner power pellets. */
+/** A pellet at a tile home position. `power` = one of the 4 corner power pellets. */
 export interface LatticePellet {
   x: number;
   y: number;
@@ -101,29 +101,22 @@ export interface LatticePellet {
 export const pelletKey = (p: LatticePos): string => `${p.x},${p.y}`;
 
 /**
- * Build the pellet lattice: power pellets at the full-cell positions of the
- * `powerPellet` tiles (not lattice-shifted), regular pellets on EVERY
- * half-cell lattice position whose footprint fits entirely inside `pellet`
- * cells — the logo's dense dot spacing, aligned with half-tick movement.
- * Positions straddling walls, decor pockets, dead ends / empty tiles,
- * spawns, tunnel markers or power cells get none (pocket & dead-end rules
- * unchanged).
+ * Build the pellet set (addendum 3): exactly ONE pellet per open corridor
+ * tile, at the tile's home position — the tile center under the anchor
+ * convention (an integer anchor = the 2×2 half-cell footprint exactly covers
+ * one ASCII cell, sprite center at tile center). Pellets therefore form a
+ * LINE along each corridor (one across the corridor width), never a 2D
+ * lattice. The 4 power pellets stay at their balanced-corner `powerPellet`
+ * cells. Pockets (decor), dead ends / empty tiles, spawns, tunnel markers,
+ * walls and power cells host none (exclusion rules unchanged).
  */
 export function buildPellets(grid: Grid): LatticePellet[] {
   const out: LatticePellet[] = [];
   for (let y = 0; y < grid.height; y++) {
     for (let x = 0; x < grid.width; x++) {
-      if (tileAt(grid, x, y) === 'powerPellet') out.push({ x, y, power: true });
-    }
-  }
-  for (let hy = 0; hy < grid.height * 2; hy++) {
-    for (let hx = 0; hx < grid.width * 2; hx++) {
-      const x = hx / 2;
-      const y = hy / 2;
-      const cells = footprintCells(grid, x, y);
-      if (cells !== null && cells.every((c) => tileAt(grid, c.x, c.y) === 'pellet')) {
-        out.push({ x, y, power: false });
-      }
+      const t = tileAt(grid, x, y);
+      if (t === 'powerPellet') out.push({ x, y, power: true });
+      else if (t === 'pellet') out.push({ x, y, power: false });
     }
   }
   return out;
