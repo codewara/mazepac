@@ -6,7 +6,9 @@ export type TileType =
   | 'empty'
   | 'tunnel'
   | 'spawnPac'
-  | 'spawnGhost';
+  | 'spawnGhost'
+  /** Decorative interior (e.g. hollow-letter pockets): non-playable, never a validator error. */
+  | 'decor';
 
 /** Row-major grid. `tiles[y * width + x]`. */
 export interface Grid {
@@ -44,23 +46,35 @@ export function tileAt(grid: Grid, x: number, y: number): TileType {
 }
 
 export function isWalkable(grid: Grid, pos: Position): boolean {
-  return tileAt(grid, pos.x, pos.y) !== 'wall';
+  const t = tileAt(grid, pos.x, pos.y);
+  return t !== 'wall' && t !== 'decor';
+}
+
+/** True when horizontal movement may wrap on this row (exit-edge cell is a tunnel tile). */
+export function isTunnelRow(grid: Grid, y: number): boolean {
+  return tileAt(grid, 0, y) === 'tunnel' || tileAt(grid, grid.width - 1, y) === 'tunnel';
 }
 
 /**
- * Advance one tile from `pos` in `dir`. Horizontal movement wraps around the
- * grid edges (warp tunnels); vertical movement never wraps. Returns null when
- * the target tile is a wall (or off-grid vertically).
+ * Advance one tile from `pos` in `dir`. STRICT tunnel-only wrap: horizontal
+ * movement wraps around the grid edges only when the exit-edge cell is a
+ * `tunnel` tile (verdict #1). Vertical movement never wraps. Returns null when
+ * the target tile is a wall/decor (or off-grid vertically).
  */
 export function wrapStep(grid: Grid, pos: Position, dir: Direction): Position | null {
   const d = DIRS[dir];
   let x = pos.x + d.x;
-  let y = pos.y + d.y;
-  if (d.x !== 0) {
-    if (x < 0) x = grid.width - 1;
-    else if (x >= grid.width) x = 0;
-  }
+  const y = pos.y + d.y;
   if (y < 0 || y >= grid.height) return null;
+  if (d.x !== 0) {
+    if (x < 0) {
+      if (tileAt(grid, 0, y) !== 'tunnel') return null;
+      x = grid.width - 1;
+    } else if (x >= grid.width) {
+      if (tileAt(grid, grid.width - 1, y) !== 'tunnel') return null;
+      x = 0;
+    }
+  }
   if (!isWalkable(grid, { x, y })) return null;
   return { x, y };
 }
@@ -72,9 +86,10 @@ export function stepDirection(from: Position, to: Position, width: number): Dire
   if (dy === 0) {
     if (dx === 1) return 'right';
     if (dx === -1) return 'left';
-    // wrap: one tile apart across the edge
-    if (dx === 1 - width) return 'left';
-    if (dx === width - 1) return 'right';
+    // wrap: one tile apart across the edge. w-1→0 is a rightward wrap,
+    // 0→w-1 a leftward wrap.
+    if (dx === 1 - width) return 'right';
+    if (dx === width - 1) return 'left';
     return null;
   }
   if (dx === 0) {
