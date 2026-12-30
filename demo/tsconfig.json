@@ -9,9 +9,12 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
+    "jsx": "react-jsx",
     "paths": {
       "mazepac/core": ["../src/core/index.ts"],
-      "mazepac/maps": ["../src/maps/index.ts"]
+      "mazepac/maps": ["../src/maps/index.ts"],
+      "mazepac/assets": ["../src/assets/index.ts"],
+      "mazepac/ui": ["../src/ui/index.ts"]
     }
   },
   "include": ["src", "vite.config.ts"]

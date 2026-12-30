@@ -3,22 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>mazepac demo</title>
+    <title>mazepac demo — Codewara</title>
     <style>
       body { background: #0b0b12; color: #e8e8f0; font-family: monospace; margin: 1rem; }
-      #controls { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.75rem; align-items: center; }
-      label { display: flex; gap: 0.3rem; align-items: center; }
-      input { width: 4.5rem; background: #16161f; color: #e8e8f0; border: 1px solid #333; padding: 2px 4px; }
+      #controls { display: flex; gap: 0.9rem; flex-wrap: wrap; margin-bottom: 0.75rem; align-items: center; }
+      label { display: flex; gap: 0.35rem; align-items: center; }
+      input[type="range"] { width: 8rem; }
       button { background: #2a2a3a; color: #e8e8f0; border: 1px solid #444; padding: 4px 10px; cursor: pointer; }
       #status { white-space: pre-wrap; color: #9aa; margin-top: 0.5rem; }
-      svg { background: #05050a; }
+      #root { max-width: 1240px; }
+      canvas { background: #05050a; border: 1px solid #222; }
     </style>
   </head>
   <body>
-    <h1>mazepac — phase 1 debug view</h1>
-    <div id="controls"></div>
-    <div id="board"></div>
+    <h1>mazepac — phase 2 demo (Codewara map)</h1>
+    <div id="root"></div>
     <div id="status"></div>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
