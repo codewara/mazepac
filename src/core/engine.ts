@@ -8,9 +8,10 @@ import {
 } from './ghosts';
 import { findPath } from './pathfind';
 import {
+  COLLISION_BOX,
+  boxesOverlap,
   buildPellets,
   cellOf,
-  footprintsOverlap,
   homeOf,
   isHome,
   latticeStep,
@@ -97,12 +98,13 @@ function cloneState(s: EngineState): EngineState {
 }
 
 /**
- * Collision detection — all 3 cases from verdict #3:
- *  - 'landed': footprints overlap after movement (covers (a) ghost moved onto
- *    Pac and (b) Pac moved onto ghost),
+ * Collision detection — all 3 cases from verdict #3, with the addendum-4
+ * collision box (0.85·cell, both sprites):
+ *  - 'landed': collision boxes overlap after movement (covers (a) ghost moved
+ *    onto Pac and (b) Pac moved onto ghost),
  *  - 'swapped': head-on tile swap in the same tick — Pac's previous position
  *    is the ghost's new position and vice versa (case (c); reachable via
- *    tunnel wrap where footprints never overlap).
+ *    tunnel wrap where boxes never overlap).
  */
 export function detectCollision(
   pacPrev: LatticePos,
@@ -110,7 +112,7 @@ export function detectCollision(
   ghostPrev: LatticePos,
   ghostNow: LatticePos,
 ): 'landed' | 'swapped' | null {
-  if (footprintsOverlap(pacNow, ghostNow)) return 'landed';
+  if (boxesOverlap(pacNow, ghostNow, COLLISION_BOX)) return 'landed';
   const same = (a: LatticePos, b: LatticePos) => a.x === b.x && a.y === b.y;
   if (same(pacPrev, ghostNow) && same(ghostPrev, pacNow)) return 'swapped';
   return null;
@@ -124,6 +126,8 @@ export function detectCollision(
  * state sequence.
  *
  * Per tick:
+ *  0. A buffered mid-cell turn applies only here, at a home position
+ *     (addendum 4: sprites never turn within one grid cell).
  *  1. Pac moves half a cell in its current direction (footprint-aware, strict
  *     tunnel-only wrap) and eats the pellet on the lattice position he lands on.
  *  2. Each ghost accumulates `ghostSpeed` half-steps and walks its planned
@@ -138,6 +142,12 @@ export class Engine {
   private ghostSpeed: number;
   private state: EngineState;
   private desiredDir: Direction;
+  /**
+   * Buffered turn (addendum 4): direction changes never happen WITHIN one
+   * grid cell — an input given mid-cell is held here and applied at the next
+   * home position (a full-grid transition) if legal there, dropped if not.
+   */
+  private pendingDir: Direction | null;
   /** Remaining pellets (keyed by lattice position; regular pellets sit at tile homes). */
   private pelletMap: Map<string, LatticePellet>;
   /** Per-ghost lattice waypoint queues (internal; not part of the snapshot). */
@@ -192,6 +202,7 @@ export class Engine {
       cleared: false,
     };
     this.desiredDir = 'left';
+    this.pendingDir = null;
     this.queues = [[], []];
     this.ghostAcc = [0, 0];
     this.ghostPrev = this.state.ghosts.map((g) => ({ ...g.pos }));
@@ -216,15 +227,34 @@ export class Engine {
    * must not stop Pac): a direction toward an impassable position (wall,
    * decor, or edge without wrap) is dropped and the current trajectory
    * continues — no halt, no queue of dead inputs blocking valid ones.
+   * Direction changes are gated to grid transitions (addendum 4): at a home
+   * position the input applies immediately if legal; mid-cell it is buffered
+   * (at most one) and applied at the next home position — sprites never turn
+   * within one grid cell. Ghosts are unaffected (their AI is unchanged).
    */
   setPacDirection(dir: Direction): void {
-    if (latticeStep(this.grid, this.state.pac.pos, dir) === null) return;
-    this.desiredDir = dir;
+    if (isHome(this.state.pac.pos)) {
+      if (latticeStep(this.grid, this.state.pac.pos, dir) !== null) {
+        this.desiredDir = dir;
+      }
+      this.pendingDir = null; // latest input wins; an invalid one queues nothing
+      return;
+    }
+    this.pendingDir = dir;
   }
 
   step(): void {
     const s = this.state;
     if (s.caught || s.cleared) return;
+
+    // 0. A buffered turn applies only at a grid transition (home position):
+    // legal there → becomes the current direction; illegal → dropped.
+    if (this.pendingDir !== null && isHome(s.pac.pos)) {
+      if (latticeStep(this.grid, s.pac.pos, this.pendingDir) !== null) {
+        this.desiredDir = this.pendingDir;
+      }
+      this.pendingDir = null;
+    }
 
     // 1. Pac movement (half a cell) + lattice eating (landing on a pellet).
     const pacPrev = { ...s.pac.pos };

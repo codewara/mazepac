@@ -61,9 +61,17 @@ export function footprintOpen(grid: Grid, x: number, y: number): boolean {
   return cells !== null && cells.every((c) => isWalkable(grid, c));
 }
 
-/** Do two 1-cell (2×2 half-cell) footprints share area? */
-export function footprintsOverlap(a: LatticePos, b: LatticePos): boolean {
-  return Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1;
+/**
+ * Collision-box side in cell units (addendum 4): 34×34 design px on a 40×40
+ * cell → 0.85·S, for BOTH sprites (Pac and ghosts). Visual sprite sizes are
+ * the ui layer's business (SPRITE_RATIOS); passability stays full-grid
+ * (footprintOpen) — the box only sizes collision detection.
+ */
+export const COLLISION_BOX = 0.85;
+
+/** Do two sprite boxes of side `box` (cell units, top-left anchors) overlap? */
+export function boxesOverlap(a: LatticePos, b: LatticePos, box: number): boolean {
+  return Math.abs(a.x - b.x) < box && Math.abs(a.y - b.y) < box;
 }
 
 /**
