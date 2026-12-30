@@ -107,7 +107,8 @@ describe('power pellet / vulnerable state', () => {
       ghostSpeed: 0.01,
     });
     engine.setPacDirection('right');
-    engine.step(); // eats the power pellet at (2,1); decremented on the same tick
+    engine.step(); // (1.5,1) — nothing yet
+    engine.step(); // lands on (2,1): eats the power pellet; decremented on the same tick
     expect(engine.snapshot.powerTicksLeft).toBe(POWER_TICKS - 1);
     for (let i = 0; i < POWER_TICKS - 2; i++) engine.step();
     expect(engine.snapshot.powerTicksLeft).toBe(1);
@@ -127,7 +128,8 @@ describe('power pellet / vulnerable state', () => {
       ghostSpeed: 0.01,
     });
     engine.setPacDirection('right');
-    engine.step(); // power on
+    engine.step(); // (1.5,1)
+    engine.step(); // power on at (2,1)
     for (let i = 0; i < POWER_TICKS; i++) engine.step(); // burn the timer
     expect(engine.snapshot.powerTicksLeft).toBe(0);
     // Walk Pac down onto the (stationary) ghost → lethal.

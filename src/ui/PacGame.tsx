@@ -223,18 +223,22 @@ export function PacGame(props: PacGameProps): JSX.Element {
           } else if (t === 'decor') {
             ctx.fillStyle = '#0d0d1c';
             ctx.fillRect(px, py, CELL, CELL);
-          } else if (t === 'pellet') {
-            ctx.fillStyle = '#ffd9a0';
-            ctx.beginPath();
-            ctx.arc(px + CELL / 2, py + CELL / 2, CELL * 0.14, 0, Math.PI * 2);
-            ctx.fill();
-          } else if (t === 'powerPellet') {
-            ctx.fillStyle = '#ffd9a0';
-            ctx.beginPath();
-            ctx.arc(px + CELL / 2, py + CELL / 2, CELL * 0.31, 0, Math.PI * 2);
-            ctx.fill();
           }
         }
+      }
+
+      // Pellets on the half-cell lattice (power pellets bigger, corner cells).
+      for (const p of engine.pellets) {
+        ctx.fillStyle = '#ffd9a0';
+        ctx.beginPath();
+        ctx.arc(
+          (p.x + 0.5) * CELL,
+          (p.y + 0.5) * CELL,
+          p.power ? CELL * 0.31 : CELL * 0.14,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
       }
 
       // AI overlays (toggleable): pursuer solid red, flanker dashed amber + target.

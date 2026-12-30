@@ -121,7 +121,7 @@ describe('"Codewara" map', () => {
     const engine = createEngine({ grid: CODEWARA_MAP.grid });
     const s = engine.snapshot;
     expect(s.pac.pos).toEqual({ x: 40, y: 22 }); // cell (40,22) home
-    expect(s.totalPellets).toBeGreaterThan(900);
+    expect(s.totalPellets).toBeGreaterThan(1002); // half-cell lattice: denser than one-per-cell
     expect(s.ghosts[0]!.kind).toBe('pursuer');
     expect(s.ghosts[1]!.kind).toBe('flanker');
   });

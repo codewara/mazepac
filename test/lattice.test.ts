@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cellsCovered,
   createEngine,
   footprintOpen,
   latticeStep,
@@ -57,17 +56,6 @@ describe('half-cell lattice on the undoubled 76×26 grid (footprint = 1 cell)', 
       '#####',
     ]);
     expect(latticeStep(grid2, { x: 0, y: 1 }, 'left')).toBeNull();
-  });
-
-  it('cellsCovered reports the ASCII cells under a footprint', () => {
-    const grid = CODEWARA_MAP.grid;
-    // At home: exactly one cell.
-    expect(cellsCovered(grid, 40, 22)).toEqual([{ x: 40, y: 22 }]);
-    // Mid-straddle: two cells.
-    expect(cellsCovered(grid, 40.5, 22)).toEqual([
-      { x: 40, y: 22 },
-      { x: 41, y: 22 },
-    ]);
   });
 
   it('fractional ghost speed: 0.875 → 7 half-steps (3.5 cells) in 8 ticks', () => {

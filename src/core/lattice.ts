@@ -90,7 +90,41 @@ export function latticeStep(grid: Grid, pos: LatticePos, dir: Direction): Lattic
   return { x, y };
 }
 
-/** ASCII cells covered by the footprint (deduped; wrap-aware on tunnel rows). */
-export function cellsCovered(grid: Grid, x: number, y: number): Position[] {
-  return footprintCells(grid, x, y) ?? [];
+/** A pellet on the half-cell lattice. `power` = one of the 4 corner power pellets. */
+export interface LatticePellet {
+  x: number;
+  y: number;
+  power: boolean;
+}
+
+/** Stable map key for a lattice position. */
+export const pelletKey = (p: LatticePos): string => `${p.x},${p.y}`;
+
+/**
+ * Build the pellet lattice: power pellets at the full-cell positions of the
+ * `powerPellet` tiles (not lattice-shifted), regular pellets on EVERY
+ * half-cell lattice position whose footprint fits entirely inside `pellet`
+ * cells — the logo's dense dot spacing, aligned with half-tick movement.
+ * Positions straddling walls, decor pockets, dead ends / empty tiles,
+ * spawns, tunnel markers or power cells get none (pocket & dead-end rules
+ * unchanged).
+ */
+export function buildPellets(grid: Grid): LatticePellet[] {
+  const out: LatticePellet[] = [];
+  for (let y = 0; y < grid.height; y++) {
+    for (let x = 0; x < grid.width; x++) {
+      if (tileAt(grid, x, y) === 'powerPellet') out.push({ x, y, power: true });
+    }
+  }
+  for (let hy = 0; hy < grid.height * 2; hy++) {
+    for (let hx = 0; hx < grid.width * 2; hx++) {
+      const x = hx / 2;
+      const y = hy / 2;
+      const cells = footprintCells(grid, x, y);
+      if (cells !== null && cells.every((c) => tileAt(grid, c.x, c.y) === 'pellet')) {
+        out.push({ x, y, power: false });
+      }
+    }
+  }
+  return out;
 }

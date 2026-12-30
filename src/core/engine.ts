@@ -8,12 +8,14 @@ import {
 } from './ghosts';
 import { findPath } from './pathfind';
 import {
+  buildPellets,
   cellOf,
-  cellsCovered,
   footprintsOverlap,
   homeOf,
   isHome,
   latticeStep,
+  pelletKey,
+  type LatticePellet,
   type LatticePos,
 } from './lattice';
 import {
@@ -123,7 +125,7 @@ export function detectCollision(
  *
  * Per tick:
  *  1. Pac moves half a cell in its current direction (footprint-aware, strict
- *     tunnel-only wrap) and eats pellets/power pellets on covered cells.
+ *     tunnel-only wrap) and eats the pellet on the lattice position he lands on.
  *  2. Each ghost accumulates `ghostSpeed` half-steps and walks its planned
  *     path (recomputed at cell boundaries). Vulnerable ghosts flee Pac.
  *  3. Collisions — all 3 cases: (a) ghost onto Pac, (b) Pac onto ghost,
@@ -136,6 +138,8 @@ export class Engine {
   private ghostSpeed: number;
   private state: EngineState;
   private desiredDir: Direction;
+  /** Remaining pellets on the half-cell lattice (keyed by lattice position). */
+  private pelletMap: Map<string, LatticePellet>;
   /** Per-ghost lattice waypoint queues (internal; not part of the snapshot). */
   private queues: LatticePos[][];
   private ghostAcc: number[];
@@ -157,10 +161,7 @@ export class Engine {
     const ghostSpawns = spawns.ghosts;
     if (ghostSpawns.length === 0) throw new Error('Engine: grid has no spawnGhost tile');
 
-    let totalPellets = 0;
-    for (const t of this.grid.tiles) {
-      if (t === 'pellet' || t === 'powerPellet') totalPellets++;
-    }
+    this.pelletMap = new Map(buildPellets(this.grid).map((p) => [pelletKey(p), p]));
 
     this.state = {
       tick: 0,
@@ -185,7 +186,7 @@ export class Engine {
       ],
       score: 0,
       pelletsEaten: 0,
-      totalPellets,
+      totalPellets: this.pelletMap.size,
       powerTicksLeft: 0,
       caught: false,
       cleared: false,
@@ -200,9 +201,14 @@ export class Engine {
     return cloneState(this.state);
   }
 
-  /** Live tile copy (pellets removed as eaten) — for renderers. */
+  /** Live tile copy (walls/decor for renderers; pellets live on the lattice). */
   get tiles(): import('./types').TileType[] {
     return [...this.grid.tiles];
+  }
+
+  /** Remaining pellets on the half-cell lattice — for renderers. */
+  get pellets(): LatticePellet[] {
+    return [...this.pelletMap.values()];
   }
 
   setPacDirection(dir: Direction): void {
@@ -213,23 +219,22 @@ export class Engine {
     const s = this.state;
     if (s.caught || s.cleared) return;
 
-    // 1. Pac movement (half a cell) + eating.
+    // 1. Pac movement (half a cell) + lattice eating (landing on a pellet).
     const pacPrev = { ...s.pac.pos };
     const next = latticeStep(this.grid, s.pac.pos, this.desiredDir);
     if (next) {
       s.pac.pos = next;
       s.pac.dir = this.desiredDir;
-      for (const c of cellsCovered(this.grid, next.x, next.y)) {
-        const t = tileAt(this.grid, c.x, c.y);
-        if (t === 'pellet') {
-          this.grid.tiles[c.y * this.grid.width + c.x] = 'empty';
-          s.pelletsEaten++;
-          s.score += PELLET_SCORE;
-        } else if (t === 'powerPellet') {
-          this.grid.tiles[c.y * this.grid.width + c.x] = 'empty';
-          s.pelletsEaten++;
+      const key = pelletKey(next);
+      const pellet = this.pelletMap.get(key);
+      if (pellet) {
+        this.pelletMap.delete(key);
+        s.pelletsEaten++;
+        if (pellet.power) {
           s.score += POWER_PELLET_SCORE;
           s.powerTicksLeft = POWER_TICKS;
+        } else {
+          s.score += PELLET_SCORE;
         }
       }
     }
