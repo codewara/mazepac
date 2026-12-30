@@ -52,12 +52,12 @@ describe('addendum 4: sprite visual sizes = design ratios of the cell', () => {
     expect(SPRITE_RATIOS.ghost.w * 40).toBe(32);
     expect(SPRITE_RATIOS.ghost.h * 40).toBe(34);
     expect(COLLISION_BOX * 40).toBe(34);
-    // Rendered size = ratio × cell (CELL = 16 canvas px in the renderer).
-    const CELL = 16;
-    expect(SPRITE_RATIOS.pac.w * CELL).toBeCloseTo(11.2);
-    expect(SPRITE_RATIOS.pac.h * CELL).toBeCloseTo(12);
-    expect(SPRITE_RATIOS.ghost.w * CELL).toBeCloseTo(12.8);
-    expect(SPRITE_RATIOS.ghost.h * CELL).toBeCloseTo(13.6);
+    // Rendered size = ratio × cell (CELL = 24 canvas px in the renderer).
+    const CELL = 24;
+    expect(SPRITE_RATIOS.pac.w * CELL).toBeCloseTo(16.8);
+    expect(SPRITE_RATIOS.pac.h * CELL).toBeCloseTo(18);
+    expect(SPRITE_RATIOS.ghost.w * CELL).toBeCloseTo(19.2);
+    expect(SPRITE_RATIOS.ghost.h * CELL).toBeCloseTo(20.4);
   });
 });
 

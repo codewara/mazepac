@@ -25,7 +25,7 @@ import { normalizeMap } from '../maps/loader';
 /** Engine ticks per second of wall time. */
 const TICK_MS = 100;
 /** Pixels per ASCII cell (canvas units; CSS scales the whole board). */
-const CELL = 16;
+const CELL = 24;
 
 /**
  * Sprite visual sizes as ratios of the cell (addendum 4 — design units:
