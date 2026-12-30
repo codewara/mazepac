@@ -202,6 +202,11 @@ export class Engine {
     return cloneState(this.state);
   }
 
+  /** Live tile copy (pellets removed as eaten) — for renderers. */
+  get tiles(): import('./types').TileType[] {
+    return [...this.grid.tiles];
+  }
+
   setPacDirection(dir: Direction): void {
     this.desiredDir = dir;
   }

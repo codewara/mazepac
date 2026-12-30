@@ -1,14 +1,32 @@
-import type { JSX } from 'react';
-import type { EngineState, Grid } from '../core';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type JSX,
+  type TouchEvent as ReactTouchEvent,
+} from 'react';
+import {
+  POWER_TICKS,
+  cellOf,
+  createEngine,
+  lookaheadTarget,
+  type Direction,
+  type Engine,
+  type EngineState,
+  type Grid,
+  type Position,
+} from '../core';
+import { createSpriteBundle, type SpriteKey } from '../assets/sprites';
 import { normalizeMap } from '../maps/loader';
 
-/**
- * `<PacGame map={...} />` — Phase 1 stub.
- *
- * The public prop API is fixed now so Phase 2 can drop in the real renderer
- * (sprites via `mazepac/assets`, overlays, input handling) without breaking
- * consumers. Phase 1 renders a placeholder node only.
- */
+/** Engine ticks per second of wall time. */
+const TICK_MS = 100;
+/** Pixels per sub-cell (canvas units; CSS scales the whole board). */
+const SUB = 8;
+
 export interface PacGameProps {
   /** Grid object or ASCII rows. */
   map: Grid | string[];
@@ -18,15 +36,422 @@ export interface PacGameProps {
   lookahead?: number;
   /** Penalty cost on pursuer-claimed tiles. */
   penaltyCost?: number;
-  /** Ghost tiles per tick. */
+  /** Ghost speed as a fraction of Pac's sub-cells-per-tick (0.85–0.90 verdict range). */
   ghostSpeed?: number;
-  /** Called after every engine tick (future: HUD/score bindings). */
+  /** Draw the AI path overlays (solid red pursuer / dashed amber flanker + target). */
+  showOverlays?: boolean;
+  /** Called after every engine tick. */
   onStateChange?: (state: EngineState) => void;
   className?: string;
 }
 
+const KEY_DIRS: Record<string, Direction> = {
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+  w: 'up',
+  s: 'down',
+  a: 'left',
+  d: 'right',
+  W: 'up',
+  S: 'down',
+  A: 'left',
+  D: 'right',
+};
+
+interface RenderRefs {
+  pacPrev: { x: number; y: number };
+  ghostPrev: { x: number; y: number }[];
+  lastTickAt: number;
+}
+
+/**
+ * `<PacGame map={...} />` — embeddable Canvas-2D Pac-Man on the mazepac
+ * sub-cell engine: smooth interpolated movement, chomp animation, keyboard +
+ * swipe + d-pad input, toggleable AI path overlays, HUD, and
+ * `prefers-reduced-motion` support (snapped movement, no chomp/blink).
+ */
 export function PacGame(props: PacGameProps): JSX.Element {
-  // Phase 2 fills this in. Normalize the map now so prop validation happens.
-  void normalizeMap(props.map);
-  return <div data-mazepac="pacgame-stub" className={props.className} />;
+  const grid = useMemo(() => normalizeMap(props.map), [props.map]);
+  const sprites = useMemo(() => createSpriteBundle(), []);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const engineRef = useRef<Engine | null>(null);
+  const refsRef = useRef<RenderRefs>({
+    pacPrev: { x: 0, y: 0 },
+    ghostPrev: [
+      { x: 0, y: 0 },
+      { x: 0, y: 0 },
+    ],
+    lastTickAt: 0,
+  });
+  const [hud, setHud] = useState<EngineState | null>(null);
+  const [imagesReady, setImagesReady] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const [runKey, setRunKey] = useState(0);
+  const imagesRef = useRef(new Map<SpriteKey, HTMLImageElement>());
+
+  // Sprite images (data-URIs, no network).
+  useEffect(() => {
+    const keys: SpriteKey[] = [
+      'pac',
+      'pac-right',
+      'pac-left',
+      'blinky-right',
+      'blinky-left',
+      'vulnerable',
+    ];
+    let pending = keys.length;
+    setImagesReady(false);
+    for (const key of keys) {
+      const img = new Image();
+      img.onload = img.onerror = () => {
+        pending--;
+        if (pending === 0) setImagesReady(true);
+      };
+      img.src = sprites.get(key);
+      imagesRef.current.set(key, img);
+    }
+  }, [sprites]);
+
+  // Reduced-motion preference.
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setReducedMotion(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+
+  // Engine + fixed-timestep loop.
+  useEffect(() => {
+    const engine = createEngine({
+      grid,
+      lookahead: props.lookahead,
+      penaltyCost: props.penaltyCost,
+      ghostSpeed: props.ghostSpeed,
+    });
+    engineRef.current = engine;
+    const first = engine.snapshot;
+    refsRef.current.pacPrev = { ...first.pac.pos };
+    refsRef.current.ghostPrev = first.ghosts.map((g) => ({ ...g.pos }));
+    refsRef.current.lastTickAt = performance.now();
+    setHud(first);
+
+    const timer = window.setInterval(() => {
+      const s = engine.snapshot;
+      refsRef.current.pacPrev = { ...s.pac.pos };
+      refsRef.current.ghostPrev = s.ghosts.map((g) => ({ ...g.pos }));
+      engine.step();
+      refsRef.current.lastTickAt = performance.now();
+      const next = engine.snapshot;
+      setHud(next);
+      props.onStateChange?.(next);
+      if (next.caught || next.cleared) window.clearInterval(timer);
+    }, TICK_MS);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [grid, props.lookahead, props.penaltyCost, props.ghostSpeed, runKey, imagesReady]);
+
+  // Input: keyboard + swipe + d-pad.
+  const steer = useCallback((dir: Direction) => {
+    engineRef.current?.setPacDirection(dir);
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const dir = KEY_DIRS[e.key];
+      if (!dir) return;
+      e.preventDefault();
+      steer(dir);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [steer]);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const onTouchStart = useCallback((e: ReactTouchEvent) => {
+    const t = e.touches[0];
+    if (t) touchStart.current = { x: t.clientX, y: t.clientY };
+  }, []);
+  const onTouchEnd = useCallback(
+    (e: ReactTouchEvent) => {
+      const start = touchStart.current;
+      const t = e.changedTouches[0];
+      touchStart.current = null;
+      if (!start || !t) return;
+      const dx = t.clientX - start.x;
+      const dy = t.clientY - start.y;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+      steer(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up');
+    },
+    [steer],
+  );
+
+  // Render loop.
+  useEffect(() => {
+    let raf = 0;
+    const draw = () => {
+      raf = requestAnimationFrame(draw);
+      const canvas = canvasRef.current;
+      const engine = engineRef.current;
+      if (!canvas || !engine) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      const state = engine.snapshot;
+      const refs = refsRef.current;
+      const alpha = reducedMotion
+        ? 1
+        : Math.min(1, (performance.now() - refs.lastTickAt) / TICK_MS);
+
+      const W = grid.width * 2 * SUB;
+      const H = grid.height * 2 * SUB;
+      if (canvas.width !== W) canvas.width = W;
+      if (canvas.height !== H) canvas.height = H;
+
+      // Board.
+      ctx.fillStyle = '#050510';
+      ctx.fillRect(0, 0, W, H);
+      const tiles = engine.tiles;
+      for (let y = 0; y < grid.height; y++) {
+        for (let x = 0; x < grid.width; x++) {
+          const t = tiles[y * grid.width + x];
+          const px = x * 2 * SUB;
+          const py = y * 2 * SUB;
+          if (t === 'wall') {
+            ctx.fillStyle = '#191932';
+            ctx.fillRect(px, py, 2 * SUB, 2 * SUB);
+          } else if (t === 'decor') {
+            ctx.fillStyle = '#0d0d1c';
+            ctx.fillRect(px, py, 2 * SUB, 2 * SUB);
+          } else if (t === 'pellet') {
+            ctx.fillStyle = '#ffd9a0';
+            ctx.beginPath();
+            ctx.arc(px + SUB, py + SUB, SUB * 0.28, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (t === 'powerPellet') {
+            ctx.fillStyle = '#ffd9a0';
+            ctx.beginPath();
+            ctx.arc(px + SUB, py + SUB, SUB * 0.62, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      // AI overlays (toggleable): pursuer solid red, flanker dashed amber + target.
+      if (props.showOverlays) {
+        const center = (p: Position): [number, number] => [
+          (p.x * 2 + 1) * SUB,
+          (p.y * 2 + 1) * SUB,
+        ];
+        const pursuer = state.ghosts[0];
+        const flanker = state.ghosts[1];
+        if (pursuer && pursuer.path.length > 1) {
+          ctx.strokeStyle = 'rgba(255, 70, 70, 0.55)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          pursuer.path.forEach((p, i) => {
+            const [cx, cy] = center(p);
+            if (i === 0) ctx.moveTo(cx, cy);
+            else ctx.lineTo(cx, cy);
+          });
+          ctx.stroke();
+        }
+        if (flanker && flanker.path.length > 1) {
+          ctx.strokeStyle = 'rgba(255, 180, 40, 0.6)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 5]);
+          ctx.beginPath();
+          flanker.path.forEach((p, i) => {
+            const [cx, cy] = center(p);
+            if (i === 0) ctx.moveTo(cx, cy);
+            else ctx.lineTo(cx, cy);
+          });
+          ctx.stroke();
+          ctx.setLineDash([]);
+          // Target marker: the flanker's lookahead tile.
+          const target = lookaheadTarget(
+            grid,
+            cellOf(state.pac.pos),
+            state.pac.dir,
+            props.lookahead ?? 5,
+          );
+          const [tx, ty] = center(target);
+          ctx.strokeStyle = 'rgba(255, 180, 40, 0.9)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(tx, ty, SUB * 0.9, 0, Math.PI * 2);
+          ctx.moveTo(tx - SUB, ty);
+          ctx.lineTo(tx + SUB, ty);
+          ctx.moveTo(tx, ty - SUB);
+          ctx.lineTo(tx, ty + SUB);
+          ctx.stroke();
+        }
+      }
+
+      const lerp = (a: number, b: number): number => {
+        // Wrap jump (|Δ| > 2 sub-cells): snap instead of sliding across the board.
+        if (Math.abs(b - a) > 2) return b;
+        return a + (b - a) * alpha;
+      };
+
+      // Ghosts.
+      const vulnerable = state.powerTicksLeft > 0;
+      const blink = !reducedMotion && vulnerable && state.powerTicksLeft < 12 && state.tick % 4 < 2;
+      state.ghosts.forEach((g, i) => {
+        const prev = refs.ghostPrev[i] ?? g.pos;
+        const x = lerp(prev.x, g.pos.x) * SUB;
+        const y = lerp(prev.y, g.pos.y) * SUB;
+        const key: SpriteKey =
+          vulnerable && !blink
+            ? 'vulnerable'
+            : g.dir === 'left'
+              ? 'blinky-left'
+              : 'blinky-right';
+        const img = imagesRef.current.get(key);
+        if (img) ctx.drawImage(img, x, y, 2 * SUB, 2 * SUB);
+      });
+
+      // Pac (chomp alternates the mouthed sprite with the closed circle).
+      {
+        const x = lerp(refs.pacPrev.x, state.pac.pos.x) * SUB;
+        const y = lerp(refs.pacPrev.y, state.pac.pos.y) * SUB;
+        const chompOpen = !reducedMotion && Math.floor(state.tick / 2) % 2 === 0;
+        const facing: Direction = state.pac.dir;
+        const key: SpriteKey =
+          chompOpen && facing === 'left'
+            ? 'pac-left'
+            : chompOpen
+              ? 'pac-right'
+              : 'pac';
+        const img = imagesRef.current.get(key);
+        if (img) {
+          if (facing === 'up' || facing === 'down') {
+            ctx.save();
+            ctx.translate(x + SUB, y + SUB);
+            ctx.rotate(facing === 'up' ? -Math.PI / 2 : Math.PI / 2);
+            ctx.drawImage(imagesRef.current.get('pac-right') ?? img, -SUB, -SUB, 2 * SUB, 2 * SUB);
+            ctx.restore();
+          } else {
+            ctx.drawImage(img, x, y, 2 * SUB, 2 * SUB);
+          }
+        }
+      }
+    };
+    raf = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(raf);
+  }, [grid, props.showOverlays, props.lookahead, reducedMotion, imagesReady]);
+
+  const pelletsLeft = hud ? hud.totalPellets - hud.pelletsEaten : 0;
+  const over = hud?.caught || hud?.cleared;
+  const imgStyle: CSSProperties = {
+    width: '100%',
+    height: 'auto',
+    display: 'block',
+    imageRendering: 'auto',
+    touchAction: 'none',
+  };
+
+  return (
+    <div className={props.className} data-mazepac="pacgame">
+      <div
+        style={{
+          display: 'flex',
+          gap: '1rem',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          fontFamily: 'monospace',
+          fontSize: 13,
+          padding: '0.25rem 0',
+          flexWrap: 'wrap',
+        }}
+      >
+        <span>score {hud?.score ?? 0}</span>
+        <span>pellets {pelletsLeft}</span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          power
+          <span
+            style={{
+              display: 'inline-block',
+              width: 72,
+              height: 8,
+              background: '#222',
+              borderRadius: 4,
+              overflow: 'hidden',
+            }}
+          >
+            <span
+              style={{
+                display: 'block',
+                height: '100%',
+                width: `${hud ? (hud.powerTicksLeft / POWER_TICKS) * 100 : 0}%`,
+                background: '#7f7fff',
+              }}
+            />
+          </span>
+        </span>
+        {over && (
+          <button type="button" onClick={() => setRunKey((k) => k + 1)}>
+            {hud?.cleared ? 'you win — restart' : 'caught — restart'}
+          </button>
+        )}
+      </div>
+      <div style={{ position: 'relative' }} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+        <canvas ref={canvasRef} style={imgStyle} aria-label="mazepac game board" />
+        {over && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              display: 'grid',
+              placeItems: 'center',
+              background: 'rgba(0,0,0,0.55)',
+              color: '#fff',
+              fontFamily: 'monospace',
+              fontSize: 20,
+            }}
+          >
+            {hud?.cleared ? 'CLEARED!' : 'CAUGHT!'}
+          </div>
+        )}
+      </div>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(3, 44px)',
+          gap: 4,
+          marginTop: 8,
+          userSelect: 'none',
+        }}
+      >
+        <span />
+        <DpadButton label="↑" onPress={() => steer('up')} />
+        <span />
+        <DpadButton label="←" onPress={() => steer('left')} />
+        <DpadButton label="↓" onPress={() => steer('down')} />
+        <DpadButton label="→" onPress={() => steer('right')} />
+      </div>
+    </div>
+  );
+}
+
+function DpadButton(props: { label: string; onPress: () => void }): JSX.Element {
+  return (
+    <button
+      type="button"
+      onPointerDown={props.onPress}
+      style={{
+        height: 44,
+        fontSize: 18,
+        background: '#1c1c2e',
+        color: '#e8e8f0',
+        border: '1px solid #333',
+        borderRadius: 6,
+        cursor: 'pointer',
+        touchAction: 'none',
+      }}
+      aria-label={`move ${props.label}`}
+    >
+      {props.label}
+    </button>
+  );
 }
