@@ -61,17 +61,18 @@ describe('half-cell lattice on the undoubled 76×26 grid (footprint = 1 cell)', 
   it('fractional ghost speed: 0.875 → 7 half-steps (3.5 cells) in 8 ticks', () => {
     const engine = createEngine({
       grid: parseAscii([
-        '#########',
-        '#G....P.#',
-        '#########',
+        '##########',
+        '#G.......#',
+        '#####.####',
+        '#####P####',
       ]),
       ghostSpeed: 0.875,
     });
-    engine.setPacDirection('up'); // Pac pinned against the wall
+    // Pac's home has a wall to its left → default direction blocked → pinned.
     for (let i = 0; i < 8; i++) engine.step();
     const s = engine.snapshot;
-    expect(s.pac.pos).toEqual({ x: 6, y: 1 }); // never moved (cell (6,1) home)
-    // Ghost home (1,1) + 7 half-steps right = (4.5, 1).
+    expect(s.pac.pos).toEqual({ x: 5, y: 3 }); // never moved
+    // Ghost home (1,1) + 7 half-steps right (straight corridor) = (4.5, 1).
     expect(s.ghosts[0]!.pos).toEqual({ x: 4.5, y: 1 });
   });
 

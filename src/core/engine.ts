@@ -211,7 +211,14 @@ export class Engine {
     return [...this.pelletMap.values()];
   }
 
+  /**
+   * Player steering. Invalid actions are IGNORED (user: an impossible turn
+   * must not stop Pac): a direction toward an impassable position (wall,
+   * decor, or edge without wrap) is dropped and the current trajectory
+   * continues — no halt, no queue of dead inputs blocking valid ones.
+   */
   setPacDirection(dir: Direction): void {
+    if (latticeStep(this.grid, this.state.pac.pos, dir) === null) return;
     this.desiredDir = dir;
   }
 
