@@ -120,7 +120,7 @@ describe('"Codewara" map', () => {
   it('engine boots on the Codewara map with the documented spawns', () => {
     const engine = createEngine({ grid: CODEWARA_MAP.grid });
     const s = engine.snapshot;
-    expect(s.pac.pos).toEqual({ x: 80, y: 44 }); // cell (40,22) home
+    expect(s.pac.pos).toEqual({ x: 40, y: 22 }); // cell (40,22) home
     expect(s.totalPellets).toBeGreaterThan(900);
     expect(s.ghosts[0]!.kind).toBe('pursuer');
     expect(s.ghosts[1]!.kind).toBe('flanker');

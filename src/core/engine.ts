@@ -8,15 +8,14 @@ import {
 } from './ghosts';
 import { findPath } from './pathfind';
 import {
-  buildSubGrid,
-  cellsCovered,
   cellOf,
+  cellsCovered,
   footprintsOverlap,
   homeOf,
-  subStep,
-  type SubGrid,
-  type SubPos,
-} from './subgrid';
+  isHome,
+  latticeStep,
+  type LatticePos,
+} from './lattice';
 import {
   DIRS,
   stepDirection,
@@ -35,19 +34,22 @@ export const POWER_PELLET_SCORE = 50;
 export const GHOST_SCORE = 200;
 /** Power-pellet duration in engine ticks. */
 export const POWER_TICKS = 60;
-/** Ghost speed as a fraction of Pac's sub-cells-per-tick. Verdict range 0.85–0.90. */
+/**
+ * Ghost speed as a fraction of Pac's speed (Pac = 0.5 cells per tick).
+ * Verdict range 0.85–0.90 so ghosts are slightly slower than Pac.
+ */
 export const DEFAULT_GHOST_SPEED = 0.875;
 
 export interface GhostState {
   id: string;
   kind: GhostKind;
-  /** Sub-cell position (top-left of the 2×2 sprite footprint). */
-  pos: SubPos;
+  /** Lattice position (top-left of the 2×2 half-cell = 1-cell sprite footprint). */
+  pos: LatticePos;
   dir: Direction;
   /** Current planned tile path (recomputed at every cell boundary). */
   path: Position[];
-  /** Spawn home sub-cell (used to respawn after being eaten). */
-  spawn: SubPos;
+  /** Spawn home lattice position (used to respawn after being eaten). */
+  spawn: LatticePos;
 }
 
 export interface EngineConfig {
@@ -57,16 +59,16 @@ export interface EngineConfig {
   /** Penalty cost on pursuer-claimed tiles for the flanker. Default 8. */
   penaltyCost?: number;
   /**
-   * Ghost speed as sub-cells per Pac tick (Pac = 1). Fractional multipliers
-   * are allowed (verdict: 0.85–0.90 so ghosts are slightly slower than Pac).
-   * Clamped to (0, 1]. Default 0.875.
+   * Ghost speed as a fraction of Pac's cells-per-tick (Pac = 0.5). Fractional
+   * multipliers are allowed (verdict: 0.85–0.90). Clamped to (0, 1].
+   * Default 0.875.
    */
   ghostSpeed?: number;
 }
 
 export interface EngineState {
   tick: number;
-  pac: { pos: SubPos; dir: Direction };
+  pac: { pos: LatticePos; dir: Direction };
   ghosts: GhostState[];
   score: number;
   pelletsEaten: number;
@@ -92,8 +94,6 @@ function cloneState(s: EngineState): EngineState {
   };
 }
 
-const isHome = (p: SubPos): boolean => p.x % 2 === 0 && p.y % 2 === 0;
-
 /**
  * Collision detection — all 3 cases from verdict #3:
  *  - 'landed': footprints overlap after movement (covers (a) ghost moved onto
@@ -103,44 +103,44 @@ const isHome = (p: SubPos): boolean => p.x % 2 === 0 && p.y % 2 === 0;
  *    tunnel wrap where footprints never overlap).
  */
 export function detectCollision(
-  pacPrev: SubPos,
-  pacNow: SubPos,
-  ghostPrev: SubPos,
-  ghostNow: SubPos,
+  pacPrev: LatticePos,
+  pacNow: LatticePos,
+  ghostPrev: LatticePos,
+  ghostNow: LatticePos,
 ): 'landed' | 'swapped' | null {
   if (footprintsOverlap(pacNow, ghostNow)) return 'landed';
-  const same = (a: SubPos, b: SubPos) => a.x === b.x && a.y === b.y;
+  const same = (a: LatticePos, b: LatticePos) => a.x === b.x && a.y === b.y;
   if (same(pacPrev, ghostNow) && same(ghostPrev, pacNow)) return 'swapped';
   return null;
 }
 
 /**
- * Deterministic tick model on the doubled sub-cell grid (each ASCII cell =
- * 2×2 sub-cells; every entity sprite occupies one 2×2 sub-cell footprint).
- * No rendering, no DOM, no RNG: identical configs + identical
- * `setPacDirection` call sequence → identical state sequence.
+ * Deterministic tick model on the 76×26 ASCII grid with half-cell lattice
+ * positions: entities step 0.5 cells per tick and every sprite occupies a
+ * 2×2 half-cell footprint (= one ASCII cell). No rendering, no DOM, no RNG:
+ * identical configs + identical `setPacDirection` call sequence → identical
+ * state sequence.
  *
  * Per tick:
- *  1. Pac moves 1 sub-cell in its current direction (footprint-aware, strict
+ *  1. Pac moves half a cell in its current direction (footprint-aware, strict
  *     tunnel-only wrap) and eats pellets/power pellets on covered cells.
- *  2. Each ghost accumulates `ghostSpeed` sub-cells and walks its planned
+ *  2. Each ghost accumulates `ghostSpeed` half-steps and walks its planned
  *     path (recomputed at cell boundaries). Vulnerable ghosts flee Pac.
  *  3. Collisions — all 3 cases: (a) ghost onto Pac, (b) Pac onto ghost,
  *     (c) head-on swap in the same tick. Vulnerable ghosts are eaten instead.
  */
 export class Engine {
   private grid: Grid;
-  private sub: SubGrid;
   private lookahead: number;
   private penaltyCost: number;
   private ghostSpeed: number;
   private state: EngineState;
   private desiredDir: Direction;
-  /** Per-ghost sub-cell waypoint queues (internal; not part of the snapshot). */
-  private queues: SubPos[][];
+  /** Per-ghost lattice waypoint queues (internal; not part of the snapshot). */
+  private queues: LatticePos[][];
   private ghostAcc: number[];
   /** Per-ghost position before this tick's movement (collision case (c)). */
-  private ghostPrev: SubPos[];
+  private ghostPrev: LatticePos[];
 
   constructor(config: EngineConfig) {
     this.grid = {
@@ -148,7 +148,6 @@ export class Engine {
       height: config.grid.height,
       tiles: [...config.grid.tiles],
     };
-    this.sub = buildSubGrid(this.grid);
     this.lookahead = config.lookahead ?? DEFAULT_LOOKAHEAD;
     this.penaltyCost = config.penaltyCost ?? DEFAULT_PENALTY_COST;
     this.ghostSpeed = Math.min(1, Math.max(0.01, config.ghostSpeed ?? DEFAULT_GHOST_SPEED));
@@ -163,26 +162,25 @@ export class Engine {
       if (t === 'pellet' || t === 'powerPellet') totalPellets++;
     }
 
-    const pacHome = homeOf(spawns.pac);
     this.state = {
       tick: 0,
-      pac: { pos: { ...pacHome }, dir: 'left' },
+      pac: { pos: homeOf(spawns.pac), dir: 'left' },
       ghosts: [
         {
           id: 'blinky-1',
           kind: 'pursuer',
-          pos: { ...homeOf(ghostSpawns[0]!) },
+          pos: homeOf(ghostSpawns[0]!),
           dir: 'down',
           path: [],
-          spawn: { ...homeOf(ghostSpawns[0]!) },
+          spawn: homeOf(ghostSpawns[0]!),
         },
         {
           id: 'blinky-2',
           kind: 'flanker',
-          pos: { ...homeOf(ghostSpawns[1] ?? ghostSpawns[0]!) },
+          pos: homeOf(ghostSpawns[1] ?? ghostSpawns[0]!),
           dir: 'down',
           path: [],
-          spawn: { ...homeOf(ghostSpawns[1] ?? ghostSpawns[0]!) },
+          spawn: homeOf(ghostSpawns[1] ?? ghostSpawns[0]!),
         },
       ],
       score: 0,
@@ -215,13 +213,13 @@ export class Engine {
     const s = this.state;
     if (s.caught || s.cleared) return;
 
-    // 1. Pac movement (1 sub-cell) + eating.
+    // 1. Pac movement (half a cell) + eating.
     const pacPrev = { ...s.pac.pos };
-    const next = subStep(this.grid, this.sub, s.pac.pos, this.desiredDir);
+    const next = latticeStep(this.grid, s.pac.pos, this.desiredDir);
     if (next) {
       s.pac.pos = next;
       s.pac.dir = this.desiredDir;
-      for (const c of cellsCovered(this.grid, this.sub, next)) {
+      for (const c of cellsCovered(this.grid, next.x, next.y)) {
         const t = tileAt(this.grid, c.x, c.y);
         if (t === 'pellet') {
           this.grid.tiles[c.y * this.grid.width + c.x] = 'empty';
@@ -282,7 +280,7 @@ export class Engine {
     this.ghostPrev[index] = { ...ghost.pos };
     const s = this.state;
 
-    // Plan at cell boundaries: expand the tile path into sub-cell waypoints.
+    // Plan at cell boundaries: expand the tile path into lattice waypoints.
     if (isHome(ghost.pos) && this.queues[index]!.length === 0) {
       if (s.powerTicksLeft > 0) {
         // Vulnerable: flee to the tile farthest from Pac (deterministic tie-break).
@@ -301,12 +299,12 @@ export class Engine {
       const queue = this.queues[index]!;
       const next = queue.shift();
       if (!next) break; // path exhausted: wait for the next boundary
-      const dir = stepDirection(ghost.pos, next, this.sub.width);
+      const dir = stepDirection(ghost.pos, next, this.grid.width);
       if (!dir) {
         this.queues[index] = [];
         break;
       }
-      const stepped = subStep(this.grid, this.sub, ghost.pos, dir);
+      const stepped = latticeStep(this.grid, ghost.pos, dir);
       this.ghostAcc[index]! -= 1;
       if (!stepped) break; // footprint blocked (should not happen on planned paths)
       ghost.pos = stepped;
@@ -316,19 +314,19 @@ export class Engine {
 }
 
 /**
- * Expand a tile path into the sub-cell waypoints to walk after the current
+ * Expand a tile path into the lattice waypoints to walk after the current
  * home position: home(c0) → mid → home(c1) → mid → … (first home excluded —
- * the ghost is standing on it). Wrap-aware via sub-step directions.
+ * the ghost is standing on it). Wrap-aware via step directions.
  */
-function expandPath(grid: Grid, from: Position, path: Position[]): SubPos[] {
-  const out: SubPos[] = [];
+function expandPath(grid: Grid, from: Position, path: Position[]): LatticePos[] {
+  const out: LatticePos[] = [];
   let cursor = from;
   for (let i = 1; i < path.length; i++) {
     const to = path[i]!;
     const dir = stepDirection(cursor, to, grid.width);
     if (!dir) break;
     const home = homeOf(cursor);
-    out.push({ x: home.x + DIRS[dir].x, y: home.y + DIRS[dir].y }); // mid-step
+    out.push({ x: home.x + DIRS[dir].x * 0.5, y: home.y + DIRS[dir].y * 0.5 }); // mid-step
     out.push(homeOf(to));
     cursor = to;
   }

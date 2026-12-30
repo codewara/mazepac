@@ -24,8 +24,8 @@ import { normalizeMap } from '../maps/loader';
 
 /** Engine ticks per second of wall time. */
 const TICK_MS = 100;
-/** Pixels per sub-cell (canvas units; CSS scales the whole board). */
-const SUB = 8;
+/** Pixels per ASCII cell (canvas units; CSS scales the whole board). */
+const CELL = 16;
 
 export interface PacGameProps {
   /** Grid object or ASCII rows. */
@@ -36,7 +36,7 @@ export interface PacGameProps {
   lookahead?: number;
   /** Penalty cost on pursuer-claimed tiles. */
   penaltyCost?: number;
-  /** Ghost speed as a fraction of Pac's sub-cells-per-tick (0.85–0.90 verdict range). */
+  /** Ghost speed as a fraction of Pac's speed (Pac = 0.5 cells/tick; 0.85–0.90 verdict range). */
   ghostSpeed?: number;
   /** Draw the AI path overlays (solid red pursuer / dashed amber flanker + target). */
   showOverlays?: boolean;
@@ -68,9 +68,10 @@ interface RenderRefs {
 
 /**
  * `<PacGame map={...} />` — embeddable Canvas-2D Pac-Man on the mazepac
- * sub-cell engine: smooth interpolated movement, chomp animation, keyboard +
- * swipe + d-pad input, toggleable AI path overlays, HUD, and
- * `prefers-reduced-motion` support (snapped movement, no chomp/blink).
+ * half-cell lattice engine (76×26 grid, 0.5-cell steps): smooth interpolated
+ * movement, chomp animation, keyboard + swipe + d-pad input, toggleable AI
+ * path overlays, HUD, and `prefers-reduced-motion` support (snapped movement,
+ * no chomp/blink).
  */
 export function PacGame(props: PacGameProps): JSX.Element {
   const grid = useMemo(() => normalizeMap(props.map), [props.map]);
@@ -202,8 +203,8 @@ export function PacGame(props: PacGameProps): JSX.Element {
         ? 1
         : Math.min(1, (performance.now() - refs.lastTickAt) / TICK_MS);
 
-      const W = grid.width * 2 * SUB;
-      const H = grid.height * 2 * SUB;
+      const W = grid.width * CELL;
+      const H = grid.height * CELL;
       if (canvas.width !== W) canvas.width = W;
       if (canvas.height !== H) canvas.height = H;
 
@@ -214,23 +215,23 @@ export function PacGame(props: PacGameProps): JSX.Element {
       for (let y = 0; y < grid.height; y++) {
         for (let x = 0; x < grid.width; x++) {
           const t = tiles[y * grid.width + x];
-          const px = x * 2 * SUB;
-          const py = y * 2 * SUB;
+          const px = x * CELL;
+          const py = y * CELL;
           if (t === 'wall') {
             ctx.fillStyle = '#191932';
-            ctx.fillRect(px, py, 2 * SUB, 2 * SUB);
+            ctx.fillRect(px, py, CELL, CELL);
           } else if (t === 'decor') {
             ctx.fillStyle = '#0d0d1c';
-            ctx.fillRect(px, py, 2 * SUB, 2 * SUB);
+            ctx.fillRect(px, py, CELL, CELL);
           } else if (t === 'pellet') {
             ctx.fillStyle = '#ffd9a0';
             ctx.beginPath();
-            ctx.arc(px + SUB, py + SUB, SUB * 0.28, 0, Math.PI * 2);
+            ctx.arc(px + CELL / 2, py + CELL / 2, CELL * 0.14, 0, Math.PI * 2);
             ctx.fill();
           } else if (t === 'powerPellet') {
             ctx.fillStyle = '#ffd9a0';
             ctx.beginPath();
-            ctx.arc(px + SUB, py + SUB, SUB * 0.62, 0, Math.PI * 2);
+            ctx.arc(px + CELL / 2, py + CELL / 2, CELL * 0.31, 0, Math.PI * 2);
             ctx.fill();
           }
         }
@@ -239,8 +240,8 @@ export function PacGame(props: PacGameProps): JSX.Element {
       // AI overlays (toggleable): pursuer solid red, flanker dashed amber + target.
       if (props.showOverlays) {
         const center = (p: Position): [number, number] => [
-          (p.x * 2 + 1) * SUB,
-          (p.y * 2 + 1) * SUB,
+          (p.x + 0.5) * CELL,
+          (p.y + 0.5) * CELL,
         ];
         const pursuer = state.ghosts[0];
         const flanker = state.ghosts[1];
@@ -279,18 +280,18 @@ export function PacGame(props: PacGameProps): JSX.Element {
           ctx.strokeStyle = 'rgba(255, 180, 40, 0.9)';
           ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.arc(tx, ty, SUB * 0.9, 0, Math.PI * 2);
-          ctx.moveTo(tx - SUB, ty);
-          ctx.lineTo(tx + SUB, ty);
-          ctx.moveTo(tx, ty - SUB);
-          ctx.lineTo(tx, ty + SUB);
+          ctx.arc(tx, ty, CELL * 0.45, 0, Math.PI * 2);
+          ctx.moveTo(tx - CELL / 2, ty);
+          ctx.lineTo(tx + CELL / 2, ty);
+          ctx.moveTo(tx, ty - CELL / 2);
+          ctx.lineTo(tx, ty + CELL / 2);
           ctx.stroke();
         }
       }
 
       const lerp = (a: number, b: number): number => {
-        // Wrap jump (|Δ| > 2 sub-cells): snap instead of sliding across the board.
-        if (Math.abs(b - a) > 2) return b;
+        // Wrap jump (|Δ| > 1 cell): snap instead of sliding across the board.
+        if (Math.abs(b - a) > 1) return b;
         return a + (b - a) * alpha;
       };
 
@@ -299,8 +300,8 @@ export function PacGame(props: PacGameProps): JSX.Element {
       const blink = !reducedMotion && vulnerable && state.powerTicksLeft < 12 && state.tick % 4 < 2;
       state.ghosts.forEach((g, i) => {
         const prev = refs.ghostPrev[i] ?? g.pos;
-        const x = lerp(prev.x, g.pos.x) * SUB;
-        const y = lerp(prev.y, g.pos.y) * SUB;
+        const x = lerp(prev.x, g.pos.x) * CELL;
+        const y = lerp(prev.y, g.pos.y) * CELL;
         const key: SpriteKey =
           vulnerable && !blink
             ? 'vulnerable'
@@ -308,13 +309,13 @@ export function PacGame(props: PacGameProps): JSX.Element {
               ? 'blinky-left'
               : 'blinky-right';
         const img = imagesRef.current.get(key);
-        if (img) ctx.drawImage(img, x, y, 2 * SUB, 2 * SUB);
+        if (img) ctx.drawImage(img, x, y, CELL, CELL);
       });
 
       // Pac (chomp alternates the mouthed sprite with the closed circle).
       {
-        const x = lerp(refs.pacPrev.x, state.pac.pos.x) * SUB;
-        const y = lerp(refs.pacPrev.y, state.pac.pos.y) * SUB;
+        const x = lerp(refs.pacPrev.x, state.pac.pos.x) * CELL;
+        const y = lerp(refs.pacPrev.y, state.pac.pos.y) * CELL;
         const chompOpen = !reducedMotion && Math.floor(state.tick / 2) % 2 === 0;
         const facing: Direction = state.pac.dir;
         const key: SpriteKey =
@@ -327,12 +328,12 @@ export function PacGame(props: PacGameProps): JSX.Element {
         if (img) {
           if (facing === 'up' || facing === 'down') {
             ctx.save();
-            ctx.translate(x + SUB, y + SUB);
+            ctx.translate(x + CELL / 2, y + CELL / 2);
             ctx.rotate(facing === 'up' ? -Math.PI / 2 : Math.PI / 2);
-            ctx.drawImage(imagesRef.current.get('pac-right') ?? img, -SUB, -SUB, 2 * SUB, 2 * SUB);
+            ctx.drawImage(imagesRef.current.get('pac-right') ?? img, -CELL / 2, -CELL / 2, CELL, CELL);
             ctx.restore();
           } else {
-            ctx.drawImage(img, x, y, 2 * SUB, 2 * SUB);
+            ctx.drawImage(img, x, y, CELL, CELL);
           }
         }
       }

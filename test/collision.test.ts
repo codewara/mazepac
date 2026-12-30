@@ -32,7 +32,7 @@ describe('verdict #3: all 3 collision cases', () => {
     }
     expect(caught).toBe(true);
     const s = engine.snapshot;
-    expect(s.pac.pos).toEqual({ x: 2, y: 2 }); // Pac never moved from spawn home
+    expect(s.pac.pos).toEqual({ x: 1, y: 1 }); // Pac never moved from spawn home
   });
 
   it('(b) Pac moves onto a (nearly still) ghost → caught', () => {
@@ -55,16 +55,16 @@ describe('verdict #3: all 3 collision cases', () => {
 
   it('(c) head-on tile swap in the same tick → caught (pure detectCollision)', () => {
     // Wrap-style pass-through: positions exchange without footprints ever
-    // overlapping (raw coordinates far apart).
+    // overlapping (raw lattice coordinates far apart).
     expect(
-      detectCollision({ x: 151, y: 24 }, { x: 0, y: 24 }, { x: 0, y: 24 }, { x: 151, y: 24 }),
+      detectCollision({ x: 75.5, y: 12 }, { x: 0, y: 12 }, { x: 0, y: 12 }, { x: 75.5, y: 12 }),
     ).toBe('swapped');
     // Landing on top of each other wins as 'landed'.
-    expect(detectCollision({ x: 4, y: 4 }, { x: 6, y: 4 }, { x: 6, y: 4 }, { x: 6, y: 4 })).toBe(
+    expect(detectCollision({ x: 2, y: 2 }, { x: 3, y: 2 }, { x: 3, y: 2 }, { x: 3, y: 2 })).toBe(
       'landed',
     );
     // Nothing close → no collision.
-    expect(detectCollision({ x: 2, y: 2 }, { x: 4, y: 2 }, { x: 20, y: 2 }, { x: 18, y: 2 })).toBe(
+    expect(detectCollision({ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 10, y: 1 }, { x: 9, y: 1 })).toBe(
       null,
     );
   });
@@ -90,8 +90,8 @@ describe('power pellet / vulnerable state', () => {
     expect(ate).toBe(true);
     expect(s.caught).toBe(false); // vulnerable ghosts are eaten, not lethal
     expect(s.score).toBeGreaterThanOrEqual(POWER_PELLET_SCORE + GHOST_SCORE);
-    // The eaten ghost respawned at its spawn home (cell (6,1) → sub-cell (12,2)).
-    expect(s.ghosts[0]!.pos).toEqual({ x: 12, y: 2 });
+    // The eaten ghost respawned at its spawn home (cell (6,1) → lattice (6,1)).
+    expect(s.ghosts[0]!.pos).toEqual({ x: 6, y: 1 });
   });
 
   it('power timer expires after POWER_TICKS ticks', () => {

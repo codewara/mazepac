@@ -79,22 +79,24 @@ export function wrapStep(grid: Grid, pos: Position, dir: Direction): Position | 
   return { x, y };
 }
 
-/** Direction of a single-step move from→to (wrap-aware). Null if not adjacent. */
+/**
+ * Direction of a single half-cell/cell step from→to (wrap-aware). Null when
+ * the delta is not exactly one 0.5-cell lattice step (or one cell).
+ */
 export function stepDirection(from: Position, to: Position, width: number): Direction | null {
   let dx = to.x - from.x;
-  const dy = to.y - from.y;
+  let dy = to.y - from.y;
+  // Wrap-aware: take the shortest horizontal delta (lattice or cell units).
+  if (dx > width / 2) dx -= width;
+  else if (dx < -width / 2) dx += width;
   if (dy === 0) {
-    if (dx === 1) return 'right';
-    if (dx === -1) return 'left';
-    // wrap: one tile apart across the edge. w-1→0 is a rightward wrap,
-    // 0→w-1 a leftward wrap.
-    if (dx === 1 - width) return 'right';
-    if (dx === width - 1) return 'left';
+    if (dx === 0.5 || dx === 1) return 'right';
+    if (dx === -0.5 || dx === -1) return 'left';
     return null;
   }
   if (dx === 0) {
-    if (dy === 1) return 'down';
-    if (dy === -1) return 'up';
+    if (dy === 0.5 || dy === 1) return 'down';
+    if (dy === -0.5 || dy === -1) return 'up';
   }
   return null;
 }
