@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  PELLET_FILL,
   SPRITE_SCALE,
   TILE_PX,
   WALL_ACCENT_STROKE,
@@ -37,6 +38,14 @@ describe('render styling: wall accent hook (letterWall / future assets)', () => 
     for (const key of WALL_ACCENT_TILES) {
       expect(key).toMatch(/^\d+,\d+$/);
     }
+  });
+});
+
+describe('render styling: pellet fill', () => {
+  it('pellets and power pellets are #ffff00 yellow (user addendum)', () => {
+    // One fill for both `.` and `o`; power pellets stay distinct by SIZE
+    // (0.31 vs 0.14 × tile radius), not colour.
+    expect(PELLET_FILL).toBe('#ffff00');
   });
 });
 

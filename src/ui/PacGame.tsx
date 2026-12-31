@@ -60,6 +60,12 @@ export const WALL_INSET_FRAC = 0.3;
 export const WALL_LINE_WIDTH = 4;
 export const WALL_STROKE = '#e5e5e5';
 /**
+ * Pellet fill (user addendum): `#ffff00` yellow for BOTH regular `.` and
+ * power `o` pellets — power pellets keep their existing size-based visual
+ * distinction (0.31 vs 0.14 × tile radius), colour is identical.
+ */
+export const PELLET_FILL = '#ffff00';
+/**
  * Per-tile wall stroke color hook — metadata-only, geometry untouched. Coords
  * `"x,y"` of wall tiles whose strokes render in WALL_ACCENT_STROKE instead of
  * WALL_STROKE. EMPTY today: the line-art inspection found no letter-forming
@@ -371,7 +377,7 @@ export function PacGame(props: PacGameProps): JSX.Element {
       // TILE CENTER = the 4 sub-cells' meeting point = corridor centerline;
       // power pellets bigger, balanced corners).
       for (const p of engine.pellets) {
-        ctx.fillStyle = '#ffd9a0';
+        ctx.fillStyle = PELLET_FILL;
         ctx.beginPath();
         ctx.arc(
           (p.x + 1) * SUBCELL_PX,
