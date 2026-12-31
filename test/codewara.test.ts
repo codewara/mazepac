@@ -131,3 +131,46 @@ describe('"Codewara" map — the user\'s actual map', () => {
     expect(report.deadEnds).toHaveLength(16);
   });
 });
+
+describe('visualLines: raw box-drawing layer matches ROWS', () => {
+  const BOX_TO_HASH: Record<string, string> = {
+    '─': '#',
+    '│': '#',
+    '┌': '#',
+    '┐': '#',
+    '└': '#',
+    '┘': '#',
+    '┼': '#',
+  };
+  const toHash = (row: string): string => [...row].map((c) => BOX_TO_HASH[c] ?? c).join('');
+
+  it('is present, 23 rows × 75 cols, and hashes to USER_ROWS wall-for-wall', () => {
+    const v = CODEWARA_MAP.visualLines;
+    expect(v).toBeDefined();
+    expect(v).toHaveLength(23);
+    v!.forEach((row, y) => {
+      expect(row, `row ${y} width`).toHaveLength(75);
+      // Box glyphs → '#' must reproduce the ROWS transcription exactly, so
+      // wall positions (and only walls) agree between the two layers.
+      expect(toHash(row), `row ${y} hashes to ROWS`).toBe(USER_ROWS[y]);
+    });
+  });
+
+  it('never feeds core logic: grid is still built from ROWS, not visualLines', () => {
+    // The loader parses ROWS; visualLines is render-only metadata.
+    const grid = CODEWARA_MAP.grid;
+    expect(grid.width).toBe(75);
+    expect(grid.height).toBe(23);
+    // A corridor cell that is ' ' in visualLines must be empty in the grid.
+    const v = CODEWARA_MAP.visualLines!;
+    for (let y = 0; y < 23; y++) {
+      const row = v[y]!;
+      for (let x = 0; x < 75; x++) {
+        const ch = row[x]!;
+        if (ch === ' ') {
+          expect(tileAt(grid, x, y), `(${x},${y}) space tile`).toBe('empty');
+        }
+      }
+    }
+  });
+});

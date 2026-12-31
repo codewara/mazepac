@@ -52,7 +52,12 @@ export const SPRITE_SCALE = 1.45;
  * the corridor side; hollow pockets stay dark background.
  */
 export const WALL_INSET_FRAC = 0.3;
-export const WALL_LINE_WIDTH = 2;
+/**
+ * Wall stroke width in CANVAS px. The 3600×1104 canvas is CSS-scaled to
+ * ~1100px (≈0.3×), so the old 2px rendered as a ~0.6px hairline; 4px ≈ 1.2px
+ * on screen (reviewer directive: 4–5).
+ */
+export const WALL_LINE_WIDTH = 4;
 export const WALL_STROKE = '#e5e5e5';
 /**
  * Per-tile wall stroke color hook — metadata-only, geometry untouched. Coords
@@ -68,6 +73,14 @@ export const WALL_ACCENT_STROKE = '#ef4444';
 export interface PacGameProps {
   /** Grid object or ASCII rows. */
   map: Grid | string[];
+  /**
+   * Render-only raw box-drawing wall art (─│┌┐└┘┼ + corridor chars), one row
+   * per grid row. When provided and grid-sized, walls render as these glyphs
+   * edge-midpoint→edge-midpoint across each cell (zero corner gaps); when
+   * absent (or size-mismatched, e.g. generated maps) the inset-outline
+   * fallback renders. Never read by core logic.
+   */
+  visualLines?: string[];
   /** Seed for the deterministic engine (future: maze generation mode). */
   seed?: number;
   /** Flanker lookahead tiles (4–6). */
@@ -113,6 +126,12 @@ interface RenderRefs {
  */
 export function PacGame(props: PacGameProps): JSX.Element {
   const grid = useMemo(() => normalizeMap(props.map), [props.map]);
+  // Raw box-drawing wall art: used only when it matches the grid dims.
+  const visual = useMemo(() => {
+    const v = props.visualLines;
+    if (!v || v.length !== grid.height) return null;
+    return v.every((r) => r.length === grid.width) ? v : null;
+  }, [props.visualLines, grid]);
   const sprites = useMemo(() => createSpriteBundle(), []);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<Engine | null>(null);
@@ -249,62 +268,103 @@ export function PacGame(props: PacGameProps): JSX.Element {
       // Board.
       ctx.fillStyle = '#050510';
       ctx.fillRect(0, 0, W, H);
-      // Walls → inset rounded OUTLINE strokes (classic Pac-Man); hollow
-      // pockets stay dark background. Each wall tile is stroked on the edges
-      // that border non-wall space, inset toward the wall interior; the
-      // stroke extent runs to the tile edge unless an adjacent open edge forms
-      // a corner (then it trims by the inset so round caps/joins soften the
-      // turn). Purely visual — geometry, pellets and pathfinding untouched.
+      // Walls. When the map provides visualLines (raw box-drawing art), each
+      // glyph is stroked edge-midpoint→edge-midpoint across its TILE_PX cell —
+      // corners are quadratic curves through the cell centre, so adjoining
+      // cells meet with zero gaps. Otherwise the inset rounded OUTLINE strokes
+      // (classic Pac-Man) render as fallback; hollow pockets stay dark
+      // background. Purely visual — geometry, pellets and pathfinding untouched.
       {
         const T = TILE_PX;
-        const ins = WALL_INSET_FRAC * T;
-        const openAt = (x: number, y: number): boolean =>
-          x >= 0 &&
-          y >= 0 &&
-          x < grid.width &&
-          y < grid.height &&
-          grid.tiles[y * grid.width + x] !== 'wall';
         ctx.lineWidth = WALL_LINE_WIDTH;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
-        // Two colour passes over the SAME inset-stroke geometry: regular walls
-        // then any accent (letterWall) tiles. With WALL_ACCENT_TILES empty the
-        // accent pass strokes nothing — zero visual change until assets land.
-        const pass = (colour: string, accent: boolean): void => {
-          ctx.strokeStyle = colour;
-          ctx.beginPath();
-          for (let y = 0; y < grid.height; y++) {
-            for (let x = 0; x < grid.width; x++) {
-              if (grid.tiles[y * grid.width + x] !== 'wall') continue;
-              if (WALL_ACCENT_TILES.has(`${x},${y}`) !== accent) continue;
-              const px = x * T;
-              const py = y * T;
-              const up = openAt(x, y - 1);
-              const right = openAt(x + 1, y);
-              const down = openAt(x, y + 1);
-              const left = openAt(x - 1, y);
-              if (up) {
-                ctx.moveTo(px + (left ? ins : 0), py + ins);
-                ctx.lineTo(px + T - (right ? ins : 0), py + ins);
-              }
-              if (right) {
-                ctx.moveTo(px + T - ins, py + (up ? ins : 0));
-                ctx.lineTo(px + T - ins, py + T - (down ? ins : 0));
-              }
-              if (down) {
-                ctx.moveTo(px + (left ? ins : 0), py + T - ins);
-                ctx.lineTo(px + T - (right ? ins : 0), py + T - ins);
-              }
-              if (left) {
-                ctx.moveTo(px + ins, py + (up ? ins : 0));
-                ctx.lineTo(px + ins, py + T - (down ? ins : 0));
+        // Two colour passes over the SAME geometry: regular walls, then any
+        // accent tiles. With WALL_ACCENT_TILES empty the accent pass strokes
+        // nothing — zero visual change until assets land.
+        const twoPass = (draw: (x: number, y: number, px: number, py: number) => void): void => {
+          for (const accent of [false, true]) {
+            ctx.strokeStyle = accent ? WALL_ACCENT_STROKE : WALL_STROKE;
+            ctx.beginPath();
+            for (let y = 0; y < grid.height; y++) {
+              for (let x = 0; x < grid.width; x++) {
+                if (WALL_ACCENT_TILES.has(`${x},${y}`) !== accent) continue;
+                draw(x, y, x * T, y * T);
               }
             }
+            ctx.stroke();
           }
-          ctx.stroke();
         };
-        pass(WALL_STROKE, false);
-        pass(WALL_ACCENT_STROKE, true);
+        if (visual) {
+          twoPass((_x, _y, px, py) => {
+            const ch = visual[_y]![_x]!;
+            const cx = px + T / 2;
+            const cy = py + T / 2;
+            switch (ch) {
+              case '─':
+                ctx.moveTo(px, cy);
+                ctx.lineTo(px + T, cy);
+                break;
+              case '│':
+                ctx.moveTo(cx, py);
+                ctx.lineTo(cx, py + T);
+                break;
+              case '┌':
+                ctx.moveTo(cx, py + T);
+                ctx.quadraticCurveTo(cx, cy, px + T, cy);
+                break;
+              case '┐':
+                ctx.moveTo(px, cy);
+                ctx.quadraticCurveTo(cx, cy, cx, py + T);
+                break;
+              case '└':
+                ctx.moveTo(cx, py);
+                ctx.quadraticCurveTo(cx, cy, px + T, cy);
+                break;
+              case '┘':
+                ctx.moveTo(px, cy);
+                ctx.quadraticCurveTo(cx, cy, cx, py);
+                break;
+              case '┼':
+                ctx.moveTo(px, cy);
+                ctx.lineTo(px + T, cy);
+                ctx.moveTo(cx, py);
+                ctx.lineTo(cx, py + T);
+                break;
+            }
+          });
+        } else {
+          const ins = WALL_INSET_FRAC * T;
+          const openAt = (x: number, y: number): boolean =>
+            x >= 0 &&
+            y >= 0 &&
+            x < grid.width &&
+            y < grid.height &&
+            grid.tiles[y * grid.width + x] !== 'wall';
+          twoPass((x, y, px, py) => {
+            if (grid.tiles[y * grid.width + x] !== 'wall') return;
+            const up = openAt(x, y - 1);
+            const right = openAt(x + 1, y);
+            const down = openAt(x, y + 1);
+            const left = openAt(x - 1, y);
+            if (up) {
+              ctx.moveTo(px + (left ? ins : 0), py + ins);
+              ctx.lineTo(px + T - (right ? ins : 0), py + ins);
+            }
+            if (right) {
+              ctx.moveTo(px + T - ins, py + (up ? ins : 0));
+              ctx.lineTo(px + T - ins, py + T - (down ? ins : 0));
+            }
+            if (down) {
+              ctx.moveTo(px + (left ? ins : 0), py + T - ins);
+              ctx.lineTo(px + T - (right ? ins : 0), py + T - ins);
+            }
+            if (left) {
+              ctx.moveTo(px + ins, py + (up ? ins : 0));
+              ctx.lineTo(px + ins, py + T - (down ? ins : 0));
+            }
+          });
+        }
       }
 
       // Pellets (addendum 3: one per open corridor tile; rendered at the OLD
@@ -430,7 +490,7 @@ export function PacGame(props: PacGameProps): JSX.Element {
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [grid, props.showOverlays, props.lookahead, reducedMotion, imagesReady]);
+  }, [grid, visual, props.showOverlays, props.lookahead, reducedMotion, imagesReady]);
 
   const pelletsLeft = hud ? hud.totalPellets - hud.pelletsEaten : 0;
   const over = hud?.caught || hud?.cleared;

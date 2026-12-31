@@ -67,12 +67,18 @@ export function toAscii(grid: Grid): string[] {
 export interface CustomMap {
   name: string;
   grid: Grid;
+  /**
+   * Render-only raw box-drawing wall art (─│┌┐└┘┼ + corridor chars), one row
+   * per grid row, same dims. Optional: maps without it render with the
+   * inset-outline fallback. Never read by core logic.
+   */
+  visualLines?: string[];
 }
 
 export function normalizeMap(input: Grid | string[]): Grid {
   return Array.isArray(input) ? parseAscii(input) : input;
 }
 
-export function defineCustomMap(name: string, input: Grid | string[]): CustomMap {
-  return { name, grid: normalizeMap(input) };
+export function defineCustomMap(name: string, input: Grid | string[], visualLines?: string[]): CustomMap {
+  return { name, grid: normalizeMap(input), visualLines };
 }

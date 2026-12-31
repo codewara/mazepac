@@ -344,6 +344,10 @@ export class Engine {
       const queue = this.queues[index]!;
       const next = queue.shift();
       if (!next) break; // path exhausted: wait for the next boundary
+      // ghost.pos/next are SUB-CELL positions; stepDirection's contract takes
+      // the LOGICAL grid width here (wrap threshold = width sub-cells, period
+      // = 2·width sub-cells). Verified: width·SUBCELLS_PER_TILE would push the
+      // threshold past the sub-grid and return null on tunnel wraps (149↔0).
       const dir = stepDirection(ghost.pos, next, this.grid.width);
       if (!dir) {
         this.queues[index] = [];
@@ -369,7 +373,11 @@ function expandPath(grid: Grid, from: Position, path: Position[]): LatticePos[] 
   let cursor = from;
   for (let i = 1; i < path.length; i++) {
     const to = path[i]!;
-    const dir = stepDirection(cursor, to, grid.width);
+    // Step directions are computed on SUB-CELL homes (stepDirection's
+    // contract: sub-cell positions + logical width). Tile-space deltas cannot
+    // see the wrap — e.g. 74 → 0 is dx = −74, below the −75 threshold — so a
+    // tunnel-crossing path used to break here and ghosts stalled at the mouth.
+    const dir = stepDirection(homeOf(cursor), homeOf(to), grid.width);
     if (!dir) break;
     const home = homeOf(cursor);
     out.push({ x: home.x + DIRS[dir].x, y: home.y + DIRS[dir].y }); // mid-step (1 sub-cell)

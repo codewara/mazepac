@@ -15,12 +15,14 @@ import {
  */
 
 describe('render styling: wall outline strokes', () => {
-  it('stroke inset is within 0.25–0.35 × cell and lineWidth within 1.5–2px', () => {
+  it('stroke inset is within 0.25–0.35 × cell and lineWidth within 4–5px', () => {
     expect(WALL_INSET_FRAC).toBeGreaterThanOrEqual(0.25);
     expect(WALL_INSET_FRAC).toBeLessThanOrEqual(0.35);
     expect(WALL_INSET_FRAC * TILE_PX).toBeCloseTo(14.4); // 0.30 × 48
-    expect(WALL_LINE_WIDTH).toBeGreaterThanOrEqual(1.5);
-    expect(WALL_LINE_WIDTH).toBeLessThanOrEqual(2);
+    // 3600×1104 canvas CSS-scaled to ~1100px (≈0.3×): the old 2px was a
+    // ~0.6px hairline; 4–5 canvas px ≈ 1.2–1.5px on screen (reviewer).
+    expect(WALL_LINE_WIDTH).toBeGreaterThanOrEqual(4);
+    expect(WALL_LINE_WIDTH).toBeLessThanOrEqual(5);
   });
 });
 

@@ -64,6 +64,7 @@ function App() {
       </div>
       <PacGame
         map={CODEWARA_MAP.grid}
+        visualLines={CODEWARA_MAP.visualLines}
         lookahead={lookahead}
         penaltyCost={penaltyCost}
         ghostSpeed={ghostSpeed}

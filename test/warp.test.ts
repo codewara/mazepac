@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findPath, type Position } from '../src/core';
+import { createEngine, findPath, stepDirection, type Position } from '../src/core';
 import { parseAscii } from '../src/maps/loader';
 
 /**
@@ -52,5 +52,45 @@ describe('(b) warp-tunnel shortcut selection', () => {
       const contiguous = dx + dy === 1 || dx === grid.width - 1;
       expect(contiguous, `step ${i}: ${JSON.stringify(a)} → ${JSON.stringify(b)}`).toBe(true);
     }
+  });
+});
+
+/**
+ * Ghost sub-cell tunnel wrap (regression): a pursuer whose shortest route to
+ * Pac crosses the horizontal warp tunnel must actually WALK through it. The
+ * waypoint expansion used to compute step directions in TILE space, where a
+ * wrap delta (tile 0 → tile 14 on the width-15 ring = dx +14, below the +15
+ * threshold) never trips the wrap correction — the queue broke at the tunnel
+ * mouth and the ghost stalled on the edge forever.
+ */
+const RING_MAP = parseAscii([
+  '###############',
+  '=.G.........P.=',
+  '###############',
+]);
+
+describe('ghost sub-cell tunnel wrap (regression)', () => {
+  it('pursuer crosses the tunnel instead of stalling at the mouth', () => {
+    const engine = createEngine({ grid: RING_MAP });
+    // Pursuer spawns at (2,1) = sub-cell home (4,2); Pac at (12,1) moving
+    // left (default). The pursuer's shortest chase route runs LEFT through
+    // the tunnel wrap (sub-cell 0 → 29) into the right half (x ≥ 15).
+    let crossed = false;
+    for (let t = 0; t < 60 && !crossed; t++) {
+      engine.step();
+      const g = engine.snapshot.ghosts[0]!;
+      if (g.pos.x >= 15) crossed = true; // through the wrap = right half
+    }
+    expect(crossed).toBe(true);
+  });
+
+  it('stepDirection wraps sub-cell pairs at the logical width (Codewara scale)', () => {
+    // Codewara tunnel row 11: tile homes 148 ↔ 0, mid-step 149; the
+    // sub-grid is 2·75 = 150 sub-cells wide, so the logical width (75) is
+    // the wrap threshold. Multiplying it by SUBCELLS_PER_TILE would push
+    // the threshold past the sub-grid and return null on exactly these.
+    expect(stepDirection({ x: 149, y: 22 }, { x: 0, y: 22 }, 75)).toBe('right');
+    expect(stepDirection({ x: 0, y: 22 }, { x: 149, y: 22 }, 75)).toBe('left');
+    expect(stepDirection({ x: 148, y: 22 }, { x: 149, y: 22 }, 75)).toBe('right');
   });
 });
