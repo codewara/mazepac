@@ -80,23 +80,26 @@ export function wrapStep(grid: Grid, pos: Position, dir: Direction): Position | 
 }
 
 /**
- * Direction of a single half-cell/cell step from→to (wrap-aware). Null when
- * the delta is not exactly one 0.5-cell lattice step (or one cell).
+ * Direction of a single sub-cell/tile step from→to (wrap-aware). Positions
+ * are in SUB-CELL units (2 sub-cells = 1 logical tile); `width` is the
+ * logical grid width. Null when the delta is not exactly one 1-sub-cell
+ * (= 0.5-tile) or one-tile (2-subcell) step.
  */
 export function stepDirection(from: Position, to: Position, width: number): Direction | null {
   let dx = to.x - from.x;
   let dy = to.y - from.y;
-  // Wrap-aware: take the shortest horizontal delta (lattice or cell units).
-  if (dx > width / 2) dx -= width;
-  else if (dx < -width / 2) dx += width;
+  // Wrap-aware: take the shortest horizontal delta (the sub-grid is
+  // 2·width sub-cells wide, so the wrap threshold is `width` sub-cells).
+  if (dx > width) dx -= 2 * width;
+  else if (dx < -width) dx += 2 * width;
   if (dy === 0) {
-    if (dx === 0.5 || dx === 1) return 'right';
-    if (dx === -0.5 || dx === -1) return 'left';
+    if (dx === 1 || dx === 2) return 'right';
+    if (dx === -1 || dx === -2) return 'left';
     return null;
   }
   if (dx === 0) {
-    if (dy === 0.5 || dy === 1) return 'down';
-    if (dy === -0.5 || dy === -1) return 'up';
+    if (dy === 1 || dy === 2) return 'down';
+    if (dy === -1 || dy === -2) return 'up';
   }
   return null;
 }

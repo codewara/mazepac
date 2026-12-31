@@ -7,8 +7,8 @@ import {
 import { CODEWARA_MAP } from '../src/maps';
 import { parseAscii } from '../src/maps/loader';
 
-describe('half-cell lattice on the undoubled 75×23 grid (footprint = 1 cell)', () => {
-  it('the grid stays 75×23 — positions carry the 0.5-cell granularity', () => {
+describe('sub-cell lattice on the 75×23 grid (2×2 sub-cells per tile, footprint = 1 tile)', () => {
+  it('the grid stays 75×23 — positions carry the sub-cell granularity (150×46)', () => {
     const grid = CODEWARA_MAP.grid;
     expect(grid.width).toBe(75);
     expect(grid.height).toBe(23);
@@ -21,44 +21,45 @@ describe('half-cell lattice on the undoubled 75×23 grid (footprint = 1 cell)', 
       '#.x.#', // x = decor pocket
       '#####',
     ]);
-    // Corridor cell (1,1) home: footprint = exactly that cell → fits.
-    expect(footprintOpen(grid, 1, 1)).toBe(true);
+    // Corridor cell (1,1) home (even sub-cells): footprint = exactly that
+    // tile → fits.
+    expect(footprintOpen(grid, 2, 2)).toBe(true);
     // Wall cell (0,0): blocked.
     expect(footprintOpen(grid, 0, 0)).toBe(false);
-    // Decor pocket (2,2): blocked even though it looks "open".
-    expect(footprintOpen(grid, 2, 2)).toBe(false);
-    // Mid-straddle over two open corridor cells fits.
-    expect(footprintOpen(grid, 2.5, 1)).toBe(true);
-    // Mid-straddle into the wall at (4,1): blocked.
-    expect(footprintOpen(grid, 3.5, 1)).toBe(false);
+    // Decor pocket (2,2) → sub-cell home (4,4): blocked even though it looks "open".
+    expect(footprintOpen(grid, 4, 4)).toBe(false);
+    // Mid-straddle over two open corridor cells fits (cell x=2.5 → sub-cell 5).
+    expect(footprintOpen(grid, 5, 2)).toBe(true);
+    // Mid-straddle into the wall at (4,1) (sub-cell 7,2): blocked.
+    expect(footprintOpen(grid, 7, 2)).toBe(false);
   });
 
-  it('latticeStep moves half a cell, blocks on walls, wraps on tunnel rows', () => {
+  it('latticeStep moves one sub-cell, blocks on walls, wraps on tunnel rows', () => {
     const grid = parseAscii([
       '#######',
       '=P...G=',
       '#######',
     ]);
-    // Half-cell steps right from Pac home (1,1).
-    expect(latticeStep(grid, { x: 1, y: 1 }, 'right')).toEqual({ x: 1.5, y: 1 });
-    expect(latticeStep(grid, { x: 1.5, y: 1 }, 'right')).toEqual({ x: 2, y: 1 });
+    // Sub-cell steps right from the Pac home (1,1) → (2,2).
+    expect(latticeStep(grid, { x: 2, y: 2 }, 'right')).toEqual({ x: 3, y: 2 });
+    expect(latticeStep(grid, { x: 3, y: 2 }, 'right')).toEqual({ x: 4, y: 2 });
     // Blocked by the wall row above.
-    expect(latticeStep(grid, { x: 1, y: 1 }, 'up')).toBeNull();
-    // Wrap left from the tunnel edge: x=-0.5 normalizes to 6.5 (the
-    // half-straddle between the right tunnel cell and cell 0).
-    const wrapped = latticeStep(grid, { x: 0, y: 1 }, 'left');
-    expect(wrapped).toEqual({ x: 6.5, y: 1 });
-    expect(latticeStep(grid, wrapped!, 'left')).toEqual({ x: 6, y: 1 }); // cell (6,1) home
+    expect(latticeStep(grid, { x: 2, y: 2 }, 'up')).toBeNull();
+    // Wrap left from the tunnel edge: x=-1 normalizes to 13 (the
+    // half-tile straddle between the right tunnel cell and cell 0).
+    const wrapped = latticeStep(grid, { x: 0, y: 2 }, 'left');
+    expect(wrapped).toEqual({ x: 13, y: 2 });
+    expect(latticeStep(grid, wrapped!, 'left')).toEqual({ x: 12, y: 2 }); // cell (6,1) home
     // Non-tunnel row: no wrap.
     const grid2 = parseAscii([
       '#####',
       'P...G',
       '#####',
     ]);
-    expect(latticeStep(grid2, { x: 0, y: 1 }, 'left')).toBeNull();
+    expect(latticeStep(grid2, { x: 0, y: 2 }, 'left')).toBeNull();
   });
 
-  it('fractional ghost speed: 0.875 → 7 half-steps (3.5 cells) in 8 ticks', () => {
+  it('fractional ghost speed: 0.875 → 7 sub-cell steps (3.5 tiles) in 8 ticks', () => {
     const engine = createEngine({
       grid: parseAscii([
         '##########',
@@ -71,9 +72,9 @@ describe('half-cell lattice on the undoubled 75×23 grid (footprint = 1 cell)', 
     // Pac's home has a wall to its left → default direction blocked → pinned.
     for (let i = 0; i < 8; i++) engine.step();
     const s = engine.snapshot;
-    expect(s.pac.pos).toEqual({ x: 5, y: 3 }); // never moved
-    // Ghost home (1,1) + 7 half-steps right (straight corridor) = (4.5, 1).
-    expect(s.ghosts[0]!.pos).toEqual({ x: 4.5, y: 1 });
+    expect(s.pac.pos).toEqual({ x: 10, y: 6 }); // never moved (spawn (5,3) home)
+    // Ghost home (2,2) + 7 sub-cell steps right (straight corridor) = (9, 2).
+    expect(s.ghosts[0]!.pos).toEqual({ x: 9, y: 2 });
   });
 
   it('lattice determinism: identical configs + inputs → identical states', () => {

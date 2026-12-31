@@ -15,12 +15,12 @@ describe('addendum 2: invalid turns are ignored — Pac never stops', () => {
     });
     engine.setPacDirection('right'); // valid → trajectory set
     engine.step();
-    expect(engine.snapshot.pac.pos).toEqual({ x: 1.5, y: 1 });
+    expect(engine.snapshot.pac.pos).toEqual({ x: 3, y: 2 });
     for (let i = 0; i < 4; i++) {
       engine.setPacDirection('up'); // wall above → ignored, trajectory kept
       engine.step();
       const s = engine.snapshot;
-      expect(s.pac.pos).toEqual({ x: 1.5 + 0.5 * (i + 1), y: 1 }); // no halt
+      expect(s.pac.pos).toEqual({ x: 3 + (i + 1), y: 2 }); // no halt (1 sub-cell/tick)
       expect(s.caught).toBe(false);
     }
   });
@@ -36,17 +36,17 @@ describe('addendum 2: invalid turns are ignored — Pac never stops', () => {
       ghostSpeed: 0.01,
     });
     engine.setPacDirection('right');
-    engine.step(); // (1.5,1)
+    engine.step(); // (3,2)
     engine.setPacDirection('up'); // wall → ignored
-    engine.step(); // (2,1) — still moving
+    engine.step(); // (4,2) — still moving
     engine.setPacDirection('up'); // wall → ignored
-    engine.step(); // (2.5,1)
+    engine.step(); // (5,2)
     engine.setPacDirection('down'); // blocked here ((2,2) is wall) → ignored
-    engine.step(); // (3,1)
-    expect(engine.snapshot.pac.pos).toEqual({ x: 3, y: 1 });
+    engine.step(); // (6,2)
+    expect(engine.snapshot.pac.pos).toEqual({ x: 6, y: 2 });
     engine.setPacDirection('down'); // now valid ((3,2) open) → applies
     engine.step();
-    expect(engine.snapshot.pac.pos).toEqual({ x: 3, y: 1.5 }); // valid turn applied
+    expect(engine.snapshot.pac.pos).toEqual({ x: 6, y: 3 }); // valid turn applied
   });
 
   it('ghosts unaffected: AI keeps moving while Pac spams invalid inputs', () => {
@@ -65,8 +65,8 @@ describe('addendum 2: invalid turns are ignored — Pac never stops', () => {
       engine.step();
     }
     const s = engine.snapshot;
-    expect(s.pac.pos).toEqual({ x: 4, y: 1 }); // Pac kept its trajectory
-    expect(s.ghosts[0]!.pos).not.toEqual({ x: 1, y: 2 }); // ghost left its spawn
+    expect(s.pac.pos).toEqual({ x: 8, y: 2 }); // Pac kept its trajectory
+    expect(s.ghosts[0]!.pos).not.toEqual({ x: 2, y: 4 }); // ghost left its spawn
     expect(s.caught).toBe(false);
   });
 });

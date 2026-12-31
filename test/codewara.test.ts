@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createEngine, tileAt, wrapStep, type TileType } from '../src/core';
+import { SUBCELLS_PER_TILE, createEngine, tileAt, wrapStep, type TileType } from '../src/core';
 import { CODEWARA_MAP, validateGrid } from '../src/maps';
 
 /**
@@ -82,7 +82,10 @@ describe('"Codewara" map — the user\'s actual map', () => {
     expect(engine.snapshot.totalPellets).toBe(491);
     expect(engine.pellets).toHaveLength(491);
     for (const p of engine.pellets) {
-      expect(tileAt(grid, p.x, p.y)).toBe(p.power ? 'powerPellet' : 'pellet');
+      // Pellet authority positions are sub-cell tile homes (even/even).
+      expect(tileAt(grid, p.x / SUBCELLS_PER_TILE, p.y / SUBCELLS_PER_TILE)).toBe(
+        p.power ? 'powerPellet' : 'pellet',
+      );
     }
   });
 
@@ -107,11 +110,12 @@ describe('"Codewara" map — the user\'s actual map', () => {
   it('spawns: P (37,21); G (11,1) pursuer + (25,21) flanker', () => {
     const engine = createEngine({ grid: CODEWARA_MAP.grid });
     const s = engine.snapshot;
-    expect(s.pac.pos).toEqual({ x: 37, y: 21 });
+    // Sub-cell tile homes: cell × SUBCELLS_PER_TILE.
+    expect(s.pac.pos).toEqual({ x: 74, y: 42 });
     expect(s.ghosts[0]!.kind).toBe('pursuer');
-    expect(s.ghosts[0]!.pos).toEqual({ x: 11, y: 1 });
+    expect(s.ghosts[0]!.pos).toEqual({ x: 22, y: 2 });
     expect(s.ghosts[1]!.kind).toBe('flanker');
-    expect(s.ghosts[1]!.pos).toEqual({ x: 25, y: 21 });
+    expect(s.ghosts[1]!.pos).toEqual({ x: 50, y: 42 });
   });
 
   it('validator: every pellet reachable from P; findings pinned, geometry untouched', () => {

@@ -9,6 +9,7 @@ import {
 import { findPath } from './pathfind';
 import {
   COLLISION_BOX,
+  SUBCELLS_PER_TILE,
   boxesOverlap,
   buildPellets,
   cellOf,
@@ -46,7 +47,7 @@ export const DEFAULT_GHOST_SPEED = 0.875;
 export interface GhostState {
   id: string;
   kind: GhostKind;
-  /** Lattice position (top-left of the 2×2 half-cell = 1-cell sprite footprint). */
+  /** Lattice position (top-left of the 2×2 sub-cell = 1 logical-tile sprite footprint). */
   pos: LatticePos;
   dir: Direction;
   /** Current planned tile path (recomputed at every cell boundary). */
@@ -99,7 +100,7 @@ function cloneState(s: EngineState): EngineState {
 
 /**
  * Collision detection — all 3 cases from verdict #3, with the addendum-4
- * collision box (0.85·cell, both sprites):
+ * collision box (0.85·tile = 1.7 sub-cells = 40.8px, both sprites):
  *  - 'landed': collision boxes overlap after movement (covers (a) ghost moved
  *    onto Pac and (b) Pac moved onto ghost),
  *  - 'swapped': head-on tile swap in the same tick — Pac's previous position
@@ -112,24 +113,26 @@ export function detectCollision(
   ghostPrev: LatticePos,
   ghostNow: LatticePos,
 ): 'landed' | 'swapped' | null {
-  if (boxesOverlap(pacNow, ghostNow, COLLISION_BOX)) return 'landed';
+  if (boxesOverlap(pacNow, ghostNow, COLLISION_BOX * SUBCELLS_PER_TILE)) return 'landed';
   const same = (a: LatticePos, b: LatticePos) => a.x === b.x && a.y === b.y;
   if (same(pacPrev, ghostNow) && same(ghostPrev, pacNow)) return 'swapped';
   return null;
 }
 
 /**
- * Deterministic tick model on the 75×23 ASCII grid with half-cell lattice
- * positions: entities step 0.5 cells per tick and every sprite occupies a
- * 2×2 half-cell footprint (= one ASCII cell). No rendering, no DOM, no RNG:
- * identical configs + identical `setPacDirection` call sequence → identical
- * state sequence.
+ * Deterministic tick model on the 75×23 ASCII grid with sub-cell lattice
+ * positions: entities step 1 sub-cell (0.5 logical tiles) per tick and every
+ * sprite occupies a 2×2 sub-cell footprint (= one logical tile). No
+ * rendering, no DOM, no RNG: identical configs + identical
+ * `setPacDirection` call sequence → identical state sequence.
  *
  * Per tick:
- *  0. A buffered mid-cell turn applies only here, at a home position
- *     (addendum 4: sprites never turn within one grid cell).
- *  1. Pac moves half a cell in its current direction (footprint-aware, strict
- *     tunnel-only wrap) and eats the pellet on the lattice position he lands on.
+ *  0. A buffered mid-cell turn applies only here, at a tile home (even
+ *     sub-cell coordinates — a logical-grid transition; addendum 4: sprites
+ *     never turn within one grid cell).
+ *  1. Pac moves one sub-cell in its current direction (footprint-aware,
+ *     strict tunnel-only wrap) and eats the pellet on the lattice position
+ *     he lands on.
  *  2. Each ghost accumulates `ghostSpeed` half-steps and walks its planned
  *     path (recomputed at cell boundaries). Vulnerable ghosts flee Pac.
  *  3. Collisions — all 3 cases: (a) ghost onto Pac, (b) Pac onto ghost,
@@ -358,7 +361,8 @@ export class Engine {
 /**
  * Expand a tile path into the lattice waypoints to walk after the current
  * home position: home(c0) → mid → home(c1) → mid → … (first home excluded —
- * the ghost is standing on it). Wrap-aware via step directions.
+ * the ghost is standing on it). `mid` sits 1 sub-cell (= half a tile) from
+ * the home. Wrap-aware via step directions.
  */
 function expandPath(grid: Grid, from: Position, path: Position[]): LatticePos[] {
   const out: LatticePos[] = [];
@@ -368,7 +372,7 @@ function expandPath(grid: Grid, from: Position, path: Position[]): LatticePos[] 
     const dir = stepDirection(cursor, to, grid.width);
     if (!dir) break;
     const home = homeOf(cursor);
-    out.push({ x: home.x + DIRS[dir].x * 0.5, y: home.y + DIRS[dir].y * 0.5 }); // mid-step
+    out.push({ x: home.x + DIRS[dir].x, y: home.y + DIRS[dir].y }); // mid-step (1 sub-cell)
     out.push(homeOf(to));
     cursor = to;
   }

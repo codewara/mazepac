@@ -10,6 +10,7 @@ import {
 } from 'react';
 import {
   POWER_TICKS,
+  SUBCELLS_PER_TILE,
   cellOf,
   createEngine,
   lookaheadTarget,
@@ -24,14 +25,23 @@ import { normalizeMap } from '../maps/loader';
 
 /** Engine ticks per second of wall time. */
 const TICK_MS = 100;
-/** Pixels per ASCII cell (canvas units; CSS scales the whole board). */
-const CELL = 24;
+/**
+ * Pixels per SUB-CELL (canvas units; CSS scales the whole board). Each
+ * logical tile renders as a 2×2 sub-grid, so a tile = 48px = exactly 2× the
+ * old CELL-24 tile; the logical grid line runs through the middle of every
+ * 2-sub-cell corridor.
+ */
+export const SUBCELL_PX = 24;
+/** Pixels per logical tile (2×2 sub-cells). Canvas = 150×46 sub-cells = 3600×1104px on 75×23. */
+export const TILE_PX = SUBCELL_PX * SUBCELLS_PER_TILE;
 
 /**
- * Sprite visual sizes as ratios of the cell (addendum 4 — design units:
- * cell 40×40; Pac 28×30 → 0.70×0.75; ghost 32×34 → 0.80×0.85; the shared
- * 34×34 collision box → 0.85 lives in core as COLLISION_BOX). The renderer
- * draws every sprite at ratio × CELL, centered on its lattice position.
+ * Sprite visual sizes as ratios of the logical tile (addendum 4 — design
+ * units: cell 40×40; Pac 28×30 → 0.70×0.75; ghost 32×34 → 0.80×0.85; the
+ * shared 34×34 collision box → 0.85 lives in core as COLLISION_BOX). The
+ * renderer draws every sprite at ratio × TILE_PX (48px): Pac 33.6×36, ghost
+ * 38.4×40.8, collision 40.8px — 2× the old physical sizes — centered on its
+ * 1-tile (2×2 sub-cell) footprint.
  */
 export const SPRITE_RATIOS = {
   pac: { w: 0.7, h: 0.75 },
@@ -79,10 +89,10 @@ interface RenderRefs {
 
 /**
  * `<PacGame map={...} />` — embeddable Canvas-2D Pac-Man on the mazepac
- * half-cell lattice engine (75×23 grid, 0.5-cell steps): smooth interpolated
- * movement, chomp animation, keyboard + swipe + d-pad input, toggleable AI
- * path overlays, HUD, and `prefers-reduced-motion` support (snapped movement,
- * no chomp/blink).
+ * sub-cell lattice engine (75×23 logical grid → 150×46 sub-cells, 1-sub-cell
+ * steps = 0.5 logical tiles): smooth interpolated movement, chomp animation,
+ * keyboard + swipe + d-pad input, toggleable AI path overlays, HUD, and
+ * `prefers-reduced-motion` support (snapped movement, no chomp/blink).
  */
 export function PacGame(props: PacGameProps): JSX.Element {
   const grid = useMemo(() => normalizeMap(props.map), [props.map]);
@@ -214,8 +224,8 @@ export function PacGame(props: PacGameProps): JSX.Element {
         ? 1
         : Math.min(1, (performance.now() - refs.lastTickAt) / TICK_MS);
 
-      const W = grid.width * CELL;
-      const H = grid.height * CELL;
+      const W = grid.width * TILE_PX;
+      const H = grid.height * TILE_PX;
       if (canvas.width !== W) canvas.width = W;
       if (canvas.height !== H) canvas.height = H;
 
@@ -226,27 +236,28 @@ export function PacGame(props: PacGameProps): JSX.Element {
       for (let y = 0; y < grid.height; y++) {
         for (let x = 0; x < grid.width; x++) {
           const t = tiles[y * grid.width + x];
-          const px = x * CELL;
-          const py = y * CELL;
+          const px = x * TILE_PX;
+          const py = y * TILE_PX;
           if (t === 'wall') {
             ctx.fillStyle = '#191932';
-            ctx.fillRect(px, py, CELL, CELL);
+            ctx.fillRect(px, py, TILE_PX, TILE_PX);
           } else if (t === 'decor') {
             ctx.fillStyle = '#0d0d1c';
-            ctx.fillRect(px, py, CELL, CELL);
+            ctx.fillRect(px, py, TILE_PX, TILE_PX);
           }
         }
       }
 
-      // Pellets (addendum 3: one per open corridor tile at its center;
+      // Pellets (addendum 3: one per open corridor tile; rendered at the OLD
+      // TILE CENTER = the 4 sub-cells' meeting point = corridor centerline;
       // power pellets bigger, balanced corners).
       for (const p of engine.pellets) {
         ctx.fillStyle = '#ffd9a0';
         ctx.beginPath();
         ctx.arc(
-          (p.x + 0.5) * CELL,
-          (p.y + 0.5) * CELL,
-          p.power ? CELL * 0.31 : CELL * 0.14,
+          (p.x + 1) * SUBCELL_PX,
+          (p.y + 1) * SUBCELL_PX,
+          p.power ? TILE_PX * 0.31 : TILE_PX * 0.14,
           0,
           Math.PI * 2,
         );
@@ -256,8 +267,8 @@ export function PacGame(props: PacGameProps): JSX.Element {
       // AI overlays (toggleable): pursuer solid red, flanker dashed amber + target.
       if (props.showOverlays) {
         const center = (p: Position): [number, number] => [
-          (p.x + 0.5) * CELL,
-          (p.y + 0.5) * CELL,
+          (p.x + 0.5) * TILE_PX,
+          (p.y + 0.5) * TILE_PX,
         ];
         const pursuer = state.ghosts[0];
         const flanker = state.ghosts[1];
@@ -296,18 +307,18 @@ export function PacGame(props: PacGameProps): JSX.Element {
           ctx.strokeStyle = 'rgba(255, 180, 40, 0.9)';
           ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.arc(tx, ty, CELL * 0.45, 0, Math.PI * 2);
-          ctx.moveTo(tx - CELL / 2, ty);
-          ctx.lineTo(tx + CELL / 2, ty);
-          ctx.moveTo(tx, ty - CELL / 2);
-          ctx.lineTo(tx, ty + CELL / 2);
+          ctx.arc(tx, ty, TILE_PX * 0.45, 0, Math.PI * 2);
+          ctx.moveTo(tx - TILE_PX / 2, ty);
+          ctx.lineTo(tx + TILE_PX / 2, ty);
+          ctx.moveTo(tx, ty - TILE_PX / 2);
+          ctx.lineTo(tx, ty + TILE_PX / 2);
           ctx.stroke();
         }
       }
 
       const lerp = (a: number, b: number): number => {
-        // Wrap jump (|Δ| > 1 cell): snap instead of sliding across the board.
-        if (Math.abs(b - a) > 1) return b;
+        // Wrap jump (|Δ| > 1 tile = 2 sub-cells): snap instead of sliding across the board.
+        if (Math.abs(b - a) > SUBCELLS_PER_TILE) return b;
         return a + (b - a) * alpha;
       };
 
@@ -316,8 +327,8 @@ export function PacGame(props: PacGameProps): JSX.Element {
       const blink = !reducedMotion && vulnerable && state.powerTicksLeft < 12 && state.tick % 4 < 2;
       state.ghosts.forEach((g, i) => {
         const prev = refs.ghostPrev[i] ?? g.pos;
-        const x = lerp(prev.x, g.pos.x) * CELL;
-        const y = lerp(prev.y, g.pos.y) * CELL;
+        const x = lerp(prev.x, g.pos.x) * SUBCELL_PX;
+        const y = lerp(prev.y, g.pos.y) * SUBCELL_PX;
         const key: SpriteKey =
           vulnerable && !blink
             ? 'vulnerable'
@@ -326,16 +337,16 @@ export function PacGame(props: PacGameProps): JSX.Element {
               : 'blinky-right';
         const img = imagesRef.current.get(key);
         if (img) {
-          const gw = SPRITE_RATIOS.ghost.w * CELL;
-          const gh = SPRITE_RATIOS.ghost.h * CELL;
-          ctx.drawImage(img, x + (CELL - gw) / 2, y + (CELL - gh) / 2, gw, gh);
+          const gw = SPRITE_RATIOS.ghost.w * TILE_PX;
+          const gh = SPRITE_RATIOS.ghost.h * TILE_PX;
+          ctx.drawImage(img, x + (TILE_PX - gw) / 2, y + (TILE_PX - gh) / 2, gw, gh);
         }
       });
 
       // Pac (chomp alternates the mouthed sprite with the closed circle).
       {
-        const x = lerp(refs.pacPrev.x, state.pac.pos.x) * CELL;
-        const y = lerp(refs.pacPrev.y, state.pac.pos.y) * CELL;
+        const x = lerp(refs.pacPrev.x, state.pac.pos.x) * SUBCELL_PX;
+        const y = lerp(refs.pacPrev.y, state.pac.pos.y) * SUBCELL_PX;
         const chompOpen = !reducedMotion && Math.floor(state.tick / 2) % 2 === 0;
         const facing: Direction = state.pac.dir;
         const key: SpriteKey =
@@ -346,16 +357,16 @@ export function PacGame(props: PacGameProps): JSX.Element {
               : 'pac';
         const img = imagesRef.current.get(key);
         if (img) {
-          const pw = SPRITE_RATIOS.pac.w * CELL;
-          const ph = SPRITE_RATIOS.pac.h * CELL;
+          const pw = SPRITE_RATIOS.pac.w * TILE_PX;
+          const ph = SPRITE_RATIOS.pac.h * TILE_PX;
           if (facing === 'up' || facing === 'down') {
             ctx.save();
-            ctx.translate(x + CELL / 2, y + CELL / 2);
+            ctx.translate(x + TILE_PX / 2, y + TILE_PX / 2);
             ctx.rotate(facing === 'up' ? -Math.PI / 2 : Math.PI / 2);
             ctx.drawImage(imagesRef.current.get('pac-right') ?? img, -pw / 2, -ph / 2, pw, ph);
             ctx.restore();
           } else {
-            ctx.drawImage(img, x + (CELL - pw) / 2, y + (CELL - ph) / 2, pw, ph);
+            ctx.drawImage(img, x + (TILE_PX - pw) / 2, y + (TILE_PX - ph) / 2, pw, ph);
           }
         }
       }
