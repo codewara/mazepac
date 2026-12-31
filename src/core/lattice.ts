@@ -84,7 +84,7 @@ export function footprintOpen(grid: Grid, x: number, y: number): boolean {
  * a 40×40 cell → 0.85·S, for BOTH sprites (= 40.8px on the 48px render tile,
  * i.e. 1.7 sub-cells). Positions are in sub-cell units, so collision callers
  * pass `COLLISION_BOX * SUBCELLS_PER_TILE`. Visual sprite sizes are the ui
- * layer's business (SPRITE_RATIOS); passability stays full-grid
+ * layer's business (SPRITE_SCALE); passability stays full-grid
  * (footprintOpen) — the box only sizes collision detection.
  */
 export const COLLISION_BOX = 0.85;

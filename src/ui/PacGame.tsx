@@ -36,17 +36,24 @@ export const SUBCELL_PX = 24;
 export const TILE_PX = SUBCELL_PX * SUBCELLS_PER_TILE;
 
 /**
- * Sprite visual sizes as ratios of the logical tile (addendum 4 — design
- * units: cell 40×40; Pac 28×30 → 0.70×0.75; ghost 32×34 → 0.80×0.85; the
- * shared 34×34 collision box → 0.85 lives in core as COLLISION_BOX). The
- * renderer draws every sprite at ratio × TILE_PX (48px): Pac 33.6×36, ghost
- * 38.4×40.8, collision 40.8px — 2× the old physical sizes — centered on its
- * 1-tile (2×2 sub-cell) footprint.
+ * Sprite visual scale (reviewer directive — SUPERSEDES the addendum 4/6
+ * per-sprite ratios): Pac + Blinky are drawn aspect-square at this × TILE_PX,
+ * centered on the tile. 1.45 sits inside the required 1.35–1.55× band; paired
+ * with the wall-stroke inset below it breathes in open corridors without
+ * touching the outer wall strokes. The collision box stays COLLISION_BOX
+ * (0.85·tile) in core — visual scale and hitbox are deliberately decoupled.
  */
-export const SPRITE_RATIOS = {
-  pac: { w: 0.7, h: 0.75 },
-  ghost: { w: 0.8, h: 0.85 },
-} as const;
+export const SPRITE_SCALE = 1.45;
+
+/**
+ * Wall styling (reviewer directive): walls render as inset rounded OUTLINE
+ * strokes (classic Pac-Man), never solid fillRect. Each wall tile is stroked
+ * on the edges that border non-wall space, inset WALL_INSET_FRAC×TILE_PX from
+ * the corridor side; hollow pockets stay dark background.
+ */
+export const WALL_INSET_FRAC = 0.3;
+export const WALL_LINE_WIDTH = 2;
+export const WALL_STROKE = '#e5e5e5';
 
 export interface PacGameProps {
   /** Grid object or ASCII rows. */
@@ -232,20 +239,54 @@ export function PacGame(props: PacGameProps): JSX.Element {
       // Board.
       ctx.fillStyle = '#050510';
       ctx.fillRect(0, 0, W, H);
-      const tiles = engine.tiles;
-      for (let y = 0; y < grid.height; y++) {
-        for (let x = 0; x < grid.width; x++) {
-          const t = tiles[y * grid.width + x];
-          const px = x * TILE_PX;
-          const py = y * TILE_PX;
-          if (t === 'wall') {
-            ctx.fillStyle = '#191932';
-            ctx.fillRect(px, py, TILE_PX, TILE_PX);
-          } else if (t === 'decor') {
-            ctx.fillStyle = '#0d0d1c';
-            ctx.fillRect(px, py, TILE_PX, TILE_PX);
+      // Walls → inset rounded OUTLINE strokes (classic Pac-Man); hollow
+      // pockets stay dark background. Each wall tile is stroked on the edges
+      // that border non-wall space, inset toward the wall interior; the
+      // stroke extent runs to the tile edge unless an adjacent open edge forms
+      // a corner (then it trims by the inset so round caps/joins soften the
+      // turn). Purely visual — geometry, pellets and pathfinding untouched.
+      {
+        const T = TILE_PX;
+        const ins = WALL_INSET_FRAC * T;
+        const openAt = (x: number, y: number): boolean =>
+          x >= 0 &&
+          y >= 0 &&
+          x < grid.width &&
+          y < grid.height &&
+          grid.tiles[y * grid.width + x] !== 'wall';
+        ctx.strokeStyle = WALL_STROKE;
+        ctx.lineWidth = WALL_LINE_WIDTH;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        for (let y = 0; y < grid.height; y++) {
+          for (let x = 0; x < grid.width; x++) {
+            if (grid.tiles[y * grid.width + x] !== 'wall') continue;
+            const px = x * T;
+            const py = y * T;
+            const up = openAt(x, y - 1);
+            const right = openAt(x + 1, y);
+            const down = openAt(x, y + 1);
+            const left = openAt(x - 1, y);
+            if (up) {
+              ctx.moveTo(px + (left ? ins : 0), py + ins);
+              ctx.lineTo(px + T - (right ? ins : 0), py + ins);
+            }
+            if (right) {
+              ctx.moveTo(px + T - ins, py + (up ? ins : 0));
+              ctx.lineTo(px + T - ins, py + T - (down ? ins : 0));
+            }
+            if (down) {
+              ctx.moveTo(px + (left ? ins : 0), py + T - ins);
+              ctx.lineTo(px + T - (right ? ins : 0), py + T - ins);
+            }
+            if (left) {
+              ctx.moveTo(px + ins, py + (up ? ins : 0));
+              ctx.lineTo(px + ins, py + T - (down ? ins : 0));
+            }
           }
         }
+        ctx.stroke();
       }
 
       // Pellets (addendum 3: one per open corridor tile; rendered at the OLD
@@ -273,7 +314,7 @@ export function PacGame(props: PacGameProps): JSX.Element {
         const pursuer = state.ghosts[0];
         const flanker = state.ghosts[1];
         if (pursuer && pursuer.path.length > 1) {
-          ctx.strokeStyle = 'rgba(255, 70, 70, 0.55)';
+          ctx.strokeStyle = 'rgba(239, 68, 68, 0.65)';
           ctx.lineWidth = 2;
           ctx.setLineDash([]);
           ctx.beginPath();
@@ -285,7 +326,7 @@ export function PacGame(props: PacGameProps): JSX.Element {
           ctx.stroke();
         }
         if (flanker && flanker.path.length > 1) {
-          ctx.strokeStyle = 'rgba(255, 180, 40, 0.6)';
+          ctx.strokeStyle = 'rgba(255, 180, 40, 0.65)';
           ctx.lineWidth = 2;
           ctx.setLineDash([6, 5]);
           ctx.beginPath();
@@ -304,7 +345,7 @@ export function PacGame(props: PacGameProps): JSX.Element {
             props.lookahead ?? 5,
           );
           const [tx, ty] = center(target);
-          ctx.strokeStyle = 'rgba(255, 180, 40, 0.9)';
+          ctx.strokeStyle = 'rgba(255, 180, 40, 0.65)';
           ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.arc(tx, ty, TILE_PX * 0.45, 0, Math.PI * 2);
@@ -337,9 +378,8 @@ export function PacGame(props: PacGameProps): JSX.Element {
               : 'blinky-right';
         const img = imagesRef.current.get(key);
         if (img) {
-          const gw = SPRITE_RATIOS.ghost.w * TILE_PX;
-          const gh = SPRITE_RATIOS.ghost.h * TILE_PX;
-          ctx.drawImage(img, x + (TILE_PX - gw) / 2, y + (TILE_PX - gh) / 2, gw, gh);
+          const gs = SPRITE_SCALE * TILE_PX;
+          ctx.drawImage(img, x + (TILE_PX - gs) / 2, y + (TILE_PX - gs) / 2, gs, gs);
         }
       });
 
@@ -357,16 +397,15 @@ export function PacGame(props: PacGameProps): JSX.Element {
               : 'pac';
         const img = imagesRef.current.get(key);
         if (img) {
-          const pw = SPRITE_RATIOS.pac.w * TILE_PX;
-          const ph = SPRITE_RATIOS.pac.h * TILE_PX;
+          const ps = SPRITE_SCALE * TILE_PX;
           if (facing === 'up' || facing === 'down') {
             ctx.save();
             ctx.translate(x + TILE_PX / 2, y + TILE_PX / 2);
             ctx.rotate(facing === 'up' ? -Math.PI / 2 : Math.PI / 2);
-            ctx.drawImage(imagesRef.current.get('pac-right') ?? img, -pw / 2, -ph / 2, pw, ph);
+            ctx.drawImage(imagesRef.current.get('pac-right') ?? img, -ps / 2, -ps / 2, ps, ps);
             ctx.restore();
           } else {
-            ctx.drawImage(img, x + (TILE_PX - pw) / 2, y + (TILE_PX - ph) / 2, pw, ph);
+            ctx.drawImage(img, x + (TILE_PX - ps) / 2, y + (TILE_PX - ps) / 2, ps, ps);
           }
         }
       }

@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest';
+import { SPRITE_SCALE, TILE_PX, WALL_INSET_FRAC, WALL_LINE_WIDTH } from '../src/ui';
+
+/**
+ * Render styling (reviewer directive): walls are inset rounded OUTLINE strokes
+ * (inset 0.25–0.35×cell), sprites are aspect-square 1.35–1.55×cell. Purely
+ * visual — map geometry/pellets are asserted untouched by the map census tests.
+ */
+
+describe('render styling: wall outline strokes', () => {
+  it('stroke inset is within 0.25–0.35 × cell and lineWidth within 1.5–2px', () => {
+    expect(WALL_INSET_FRAC).toBeGreaterThanOrEqual(0.25);
+    expect(WALL_INSET_FRAC).toBeLessThanOrEqual(0.35);
+    expect(WALL_INSET_FRAC * TILE_PX).toBeCloseTo(14.4); // 0.30 × 48
+    expect(WALL_LINE_WIDTH).toBeGreaterThanOrEqual(1.5);
+    expect(WALL_LINE_WIDTH).toBeLessThanOrEqual(2);
+  });
+});
+
+describe('render styling: sprite scale band', () => {
+  it('sprite is 1.35–1.55 × cell, aspect-square', () => {
+    expect(SPRITE_SCALE).toBeGreaterThanOrEqual(1.35);
+    expect(SPRITE_SCALE).toBeLessThanOrEqual(1.55);
+  });
+
+  it('sprite centered on a 1-tile corridor clears the inset wall strokes', () => {
+    // Half-sprite must stay inside half-corridor + inset (stroke position).
+    const halfSprite = (SPRITE_SCALE * TILE_PX) / 2;
+    const clearance = TILE_PX / 2 + WALL_INSET_FRAC * TILE_PX - halfSprite;
+    expect(clearance).toBeGreaterThan(0); // 38.4 - 34.8 = 3.6px each side
+  });
+});

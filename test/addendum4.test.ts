@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COLLISION_BOX, SUBCELLS_PER_TILE, createEngine, detectCollision } from '../src/core';
-import { SPRITE_RATIOS, TILE_PX } from '../src/ui';
+import { SPRITE_SCALE, TILE_PX } from '../src/ui';
 import { parseAscii } from '../src/maps/loader';
 
 /**
@@ -49,20 +49,18 @@ describe('addendum 4: collision box = 0.85·tile (both sprites)', () => {
   });
 });
 
-describe('addendum 4: sprite visual sizes = design ratios of the tile', () => {
-  it('Pac 28×30 and ghost 32×34 on a 40×40 cell (renderer draws ratio × TILE_PX = 48)', () => {
-    // Design units: cell 40×40; Pac 28×30; ghost 32×34; collision 34×34.
-    expect(SPRITE_RATIOS.pac.w * 40).toBe(28);
-    expect(SPRITE_RATIOS.pac.h * 40).toBe(30);
-    expect(SPRITE_RATIOS.ghost.w * 40).toBe(32);
-    expect(SPRITE_RATIOS.ghost.h * 40).toBe(34);
-    expect(COLLISION_BOX * 40).toBe(34);
-    // Rendered size = ratio × TILE_PX (48 canvas px; SUBCELL_PX = 24).
+describe('render styling: sprite scale supersedes addendum 4/6 ratios', () => {
+  it('Pac + Blinky draw aspect-square at SPRITE_SCALE × TILE_PX, inside the 1.35–1.55× band', () => {
+    // Reviewer directive: one uniform square scale for both sprites.
+    expect(SPRITE_SCALE).toBeGreaterThanOrEqual(1.35);
+    expect(SPRITE_SCALE).toBeLessThanOrEqual(1.55);
+    expect(SPRITE_SCALE).toBe(1.45);
     expect(TILE_PX).toBe(48);
-    expect(SPRITE_RATIOS.pac.w * TILE_PX).toBeCloseTo(33.6);
-    expect(SPRITE_RATIOS.pac.h * TILE_PX).toBeCloseTo(36);
-    expect(SPRITE_RATIOS.ghost.w * TILE_PX).toBeCloseTo(38.4);
-    expect(SPRITE_RATIOS.ghost.h * TILE_PX).toBeCloseTo(40.8);
+    expect(SPRITE_SCALE * TILE_PX).toBeCloseTo(69.6); // square: w == h == 69.6px
+    // Collision box stays 0.85·tile — visual scale and hitbox are decoupled
+    // (flagged in handoff: 69.6px sprite over a 40.8px box is intentional).
+    expect(COLLISION_BOX * 40).toBe(34);
+    expect(COLLISION_BOX * TILE_PX).toBeCloseTo(40.8);
   });
 });
 

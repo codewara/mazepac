@@ -5,7 +5,7 @@ import {
   createEngine,
   latticeStep,
 } from '../src/core';
-import { SUBCELL_PX, SPRITE_RATIOS, TILE_PX } from '../src/ui';
+import { SUBCELL_PX, SPRITE_SCALE, TILE_PX } from '../src/ui';
 import { CODEWARA_MAP } from '../src/maps';
 import { parseAscii } from '../src/maps/loader';
 
@@ -44,11 +44,10 @@ describe('sub-cell render geometry', () => {
     }
   });
 
-  it('sprite rendered size == ratio × 48px (2× the old physical sizes)', () => {
-    expect(SPRITE_RATIOS.pac.w * TILE_PX).toBeCloseTo(33.6); // Pac 33.6×36
-    expect(SPRITE_RATIOS.pac.h * TILE_PX).toBeCloseTo(36);
-    expect(SPRITE_RATIOS.ghost.w * TILE_PX).toBeCloseTo(38.4); // Blinky 38.4×40.8
-    expect(SPRITE_RATIOS.ghost.h * TILE_PX).toBeCloseTo(40.8);
+  it('sprite rendered size == SPRITE_SCALE × TILE_PX, aspect-square in the 1.35–1.55× band', () => {
+    // Reviewer directive supersedes the old per-sprite ratios: one square scale.
+    expect(SPRITE_SCALE).toBe(1.45);
+    expect(SPRITE_SCALE * TILE_PX).toBeCloseTo(69.6); // square: w == h
   });
 
   it('collision box == 40.8px (0.85 tile = 1.7 sub-cells)', () => {
