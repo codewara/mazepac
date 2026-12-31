@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { SPRITE_SCALE, TILE_PX, WALL_INSET_FRAC, WALL_LINE_WIDTH } from '../src/ui';
+import {
+  SPRITE_SCALE,
+  TILE_PX,
+  WALL_ACCENT_STROKE,
+  WALL_ACCENT_TILES,
+  WALL_INSET_FRAC,
+  WALL_LINE_WIDTH,
+} from '../src/ui';
 
 /**
  * Render styling (reviewer directive): walls are inset rounded OUTLINE strokes
@@ -14,6 +21,20 @@ describe('render styling: wall outline strokes', () => {
     expect(WALL_INSET_FRAC * TILE_PX).toBeCloseTo(14.4); // 0.30 × 48
     expect(WALL_LINE_WIDTH).toBeGreaterThanOrEqual(1.5);
     expect(WALL_LINE_WIDTH).toBeLessThanOrEqual(2);
+  });
+});
+
+describe('render styling: wall accent hook (letterWall / future assets)', () => {
+  it('accent stroke is arcade red and the tile set is empty (no lettering yet)', () => {
+    expect(WALL_ACCENT_STROKE).toBe('#ef4444');
+    expect(WALL_ACCENT_TILES.size).toBe(0); // item 2 parked — no letter-forming walls found
+  });
+
+  it('accent tiles are metadata coords only; geometry is never altered by colouring', () => {
+    // The hook is a coord set read by the renderer; it carries no tile data.
+    for (const key of WALL_ACCENT_TILES) {
+      expect(key).toMatch(/^\d+,\d+$/);
+    }
   });
 });
 

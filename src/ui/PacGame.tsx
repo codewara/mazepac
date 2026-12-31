@@ -54,6 +54,16 @@ export const SPRITE_SCALE = 1.45;
 export const WALL_INSET_FRAC = 0.3;
 export const WALL_LINE_WIDTH = 2;
 export const WALL_STROKE = '#e5e5e5';
+/**
+ * Per-tile wall stroke color hook — metadata-only, geometry untouched. Coords
+ * `"x,y"` of wall tiles whose strokes render in WALL_ACCENT_STROKE instead of
+ * WALL_STROKE. EMPTY today: the line-art inspection found no letter-forming
+ * walls in the current map (both centerline + outline renders checked). The
+ * user's per-wall-type assets milestone (and any future lettering) slots in
+ * here with zero renderer changes.
+ */
+export const WALL_ACCENT_TILES: ReadonlySet<string> = new Set();
+export const WALL_ACCENT_STROKE = '#ef4444';
 
 export interface PacGameProps {
   /** Grid object or ASCII rows. */
@@ -254,39 +264,47 @@ export function PacGame(props: PacGameProps): JSX.Element {
           x < grid.width &&
           y < grid.height &&
           grid.tiles[y * grid.width + x] !== 'wall';
-        ctx.strokeStyle = WALL_STROKE;
         ctx.lineWidth = WALL_LINE_WIDTH;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
-        ctx.beginPath();
-        for (let y = 0; y < grid.height; y++) {
-          for (let x = 0; x < grid.width; x++) {
-            if (grid.tiles[y * grid.width + x] !== 'wall') continue;
-            const px = x * T;
-            const py = y * T;
-            const up = openAt(x, y - 1);
-            const right = openAt(x + 1, y);
-            const down = openAt(x, y + 1);
-            const left = openAt(x - 1, y);
-            if (up) {
-              ctx.moveTo(px + (left ? ins : 0), py + ins);
-              ctx.lineTo(px + T - (right ? ins : 0), py + ins);
-            }
-            if (right) {
-              ctx.moveTo(px + T - ins, py + (up ? ins : 0));
-              ctx.lineTo(px + T - ins, py + T - (down ? ins : 0));
-            }
-            if (down) {
-              ctx.moveTo(px + (left ? ins : 0), py + T - ins);
-              ctx.lineTo(px + T - (right ? ins : 0), py + T - ins);
-            }
-            if (left) {
-              ctx.moveTo(px + ins, py + (up ? ins : 0));
-              ctx.lineTo(px + ins, py + T - (down ? ins : 0));
+        // Two colour passes over the SAME inset-stroke geometry: regular walls
+        // then any accent (letterWall) tiles. With WALL_ACCENT_TILES empty the
+        // accent pass strokes nothing — zero visual change until assets land.
+        const pass = (colour: string, accent: boolean): void => {
+          ctx.strokeStyle = colour;
+          ctx.beginPath();
+          for (let y = 0; y < grid.height; y++) {
+            for (let x = 0; x < grid.width; x++) {
+              if (grid.tiles[y * grid.width + x] !== 'wall') continue;
+              if (WALL_ACCENT_TILES.has(`${x},${y}`) !== accent) continue;
+              const px = x * T;
+              const py = y * T;
+              const up = openAt(x, y - 1);
+              const right = openAt(x + 1, y);
+              const down = openAt(x, y + 1);
+              const left = openAt(x - 1, y);
+              if (up) {
+                ctx.moveTo(px + (left ? ins : 0), py + ins);
+                ctx.lineTo(px + T - (right ? ins : 0), py + ins);
+              }
+              if (right) {
+                ctx.moveTo(px + T - ins, py + (up ? ins : 0));
+                ctx.lineTo(px + T - ins, py + T - (down ? ins : 0));
+              }
+              if (down) {
+                ctx.moveTo(px + (left ? ins : 0), py + T - ins);
+                ctx.lineTo(px + T - (right ? ins : 0), py + T - ins);
+              }
+              if (left) {
+                ctx.moveTo(px + ins, py + (up ? ins : 0));
+                ctx.lineTo(px + ins, py + T - (down ? ins : 0));
+              }
             }
           }
-        }
-        ctx.stroke();
+          ctx.stroke();
+        };
+        pass(WALL_STROKE, false);
+        pass(WALL_ACCENT_STROKE, true);
       }
 
       // Pellets (addendum 3: one per open corridor tile; rendered at the OLD
