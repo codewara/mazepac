@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createEngine, tileAt, type Grid } from '../src/core';
-import { CODEWARA_MAP, CODEWARA_POWER_CELLS, generateMaze } from '../src/maps';
+import { CODEWARA_MAP, generateMaze } from '../src/maps';
 import { parseAscii } from '../src/maps/loader';
 
 /**
@@ -24,14 +24,14 @@ const CORRIDOR = (): Grid =>
   ]);
 
 describe('one pellet per open corridor tile (addendum 3)', () => {
-  it('Codewara: total = open corridor tiles = 1006 (1002 regular + 4 power), NOT the 9-per-tile lattice', () => {
-    // Map source ROWS: 1002 '.' + 4 'o' tiles (unchanged since b8d564f);
-    // same tile set as the approved Phase 2 build (its engine counted
-    // totalPellets = pellet + powerPellet tiles = 1006).
-    expect(expectedPelletCount(CODEWARA_MAP.grid)).toBe(1006);
+  it('Codewara (user\'s actual map): total = the map\'s own pellet chars = 491 (486 regular + 5 power), NOT the 9-per-tile lattice', () => {
+    // Map source ROWS (byte-exact transcription): 486 '.' + 5 'o' tiles.
+    // totalPellets = pellet + powerPellet tiles — the map's chars ARE the
+    // pellet placement (no derivation).
+    expect(expectedPelletCount(CODEWARA_MAP.grid)).toBe(491);
     const engine = createEngine({ grid: CODEWARA_MAP.grid });
-    expect(engine.snapshot.totalPellets).toBe(1006);
-    expect(engine.pellets).toHaveLength(1006);
+    expect(engine.snapshot.totalPellets).toBe(491);
+    expect(engine.pellets).toHaveLength(491);
   });
 
   it('exactly 1 pellet per tile at its home — never 9, never half-cell offsets', () => {
@@ -83,13 +83,18 @@ describe('one pellet per open corridor tile (addendum 3)', () => {
     expect(engine.snapshot.pelletsEaten).toBe(4);
   });
 
-  it('the 4 power pellets stay at their balanced-corner full-cell positions', () => {
-    const engine = createEngine({ grid: CODEWARA_MAP.grid });
+  it('the 5 power pellets sit exactly on the map\'s own `o` cells', () => {
+    const grid = CODEWARA_MAP.grid;
+    const engine = createEngine({ grid });
     const powers = engine.pellets.filter((p) => p.power);
-    expect(powers).toHaveLength(4);
-    expect(powers.map((p) => `${p.x},${p.y}`).sort()).toEqual(
-      CODEWARA_POWER_CELLS.map(([x, y]) => `${x},${y}`).sort(),
-    );
+    expect(powers).toHaveLength(5);
+    const mapPowerCells: string[] = [];
+    for (let y = 0; y < grid.height; y++) {
+      for (let x = 0; x < grid.width; x++) {
+        if (tileAt(grid, x, y) === 'powerPellet') mapPowerCells.push(`${x},${y}`);
+      }
+    }
+    expect(powers.map((p) => `${p.x},${p.y}`).sort()).toEqual(mapPowerCells.sort());
     for (const p of powers) {
       expect(Number.isInteger(p.x)).toBe(true);
       expect(Number.isInteger(p.y)).toBe(true);

@@ -119,7 +119,7 @@ export function detectCollision(
 }
 
 /**
- * Deterministic tick model on the 76×26 ASCII grid with half-cell lattice
+ * Deterministic tick model on the 75×23 ASCII grid with half-cell lattice
  * positions: entities step 0.5 cells per tick and every sprite occupies a
  * 2×2 half-cell footprint (= one ASCII cell). No rendering, no DOM, no RNG:
  * identical configs + identical `setPacDirection` call sequence → identical

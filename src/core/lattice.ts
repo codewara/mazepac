@@ -1,11 +1,11 @@
 import { DIRS, isWalkable, tileAt, type Direction, type Grid, type Position } from './types';
 
 /**
- * Half-cell lattice: entity positions on the 76×26 ASCII grid at 0.5-cell
+ * Half-cell lattice: entity positions on the 75×23 ASCII grid at 0.5-cell
  * granularity ("half-tick" movement). A position is the top-left anchor of
  * the entity's 2×2 half-cell sprite footprint = exactly one ASCII cell at
  * integer coordinates, straddling two cells at half-integer coordinates.
- * The grid itself stays 76×26 — sub-cell precision is a property of
+ * The grid itself stays 75×23 — sub-cell precision is a property of
  * positions, not of the grid.
  */
 export interface LatticePos {
@@ -114,9 +114,9 @@ export const pelletKey = (p: LatticePos): string => `${p.x},${p.y}`;
  * convention (an integer anchor = the 2×2 half-cell footprint exactly covers
  * one ASCII cell, sprite center at tile center). Pellets therefore form a
  * LINE along each corridor (one across the corridor width), never a 2D
- * lattice. The 4 power pellets stay at their balanced-corner `powerPellet`
- * cells. Pockets (decor), dead ends / empty tiles, spawns, tunnel markers,
- * walls and power cells host none (exclusion rules unchanged).
+ * lattice. Power pellets stay at the map's own `powerPellet` cells. Pockets
+ * (decor), dead ends / empty tiles, spawns, tunnel markers, walls and power
+ * cells host none (exclusion rules unchanged).
  */
 export function buildPellets(grid: Grid): LatticePellet[] {
   const out: LatticePellet[] = [];

@@ -7,11 +7,11 @@ import {
 import { CODEWARA_MAP } from '../src/maps';
 import { parseAscii } from '../src/maps/loader';
 
-describe('half-cell lattice on the undoubled 76×26 grid (footprint = 1 cell)', () => {
-  it('the grid stays 76×26 — positions carry the 0.5-cell granularity', () => {
+describe('half-cell lattice on the undoubled 75×23 grid (footprint = 1 cell)', () => {
+  it('the grid stays 75×23 — positions carry the 0.5-cell granularity', () => {
     const grid = CODEWARA_MAP.grid;
-    expect(grid.width).toBe(76);
-    expect(grid.height).toBe(26);
+    expect(grid.width).toBe(75);
+    expect(grid.height).toBe(23);
   });
 
   it('footprint passability: open corridor yes, wall/decor no', () => {

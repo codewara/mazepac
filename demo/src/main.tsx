@@ -84,8 +84,7 @@ if (status) {
   status.textContent =
     `validator: ${report.ok ? 'OK' : 'FAILED'} · ` +
     `unreachable ${report.unreachable.length} · ` +
-    `dead ends (warnings) ${report.deadEnds.map((p) => `(${p.x},${p.y})`).join(' ')} · ` +
-    `pockets decorative (no pellets)`;
+    `dead ends (warnings) ${report.deadEnds.map((p) => `(${p.x},${p.y})`).join(' ')}`;
 }
 
 createRoot(document.getElementById('root')!).render(

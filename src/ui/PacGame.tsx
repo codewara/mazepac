@@ -79,7 +79,7 @@ interface RenderRefs {
 
 /**
  * `<PacGame map={...} />` — embeddable Canvas-2D Pac-Man on the mazepac
- * half-cell lattice engine (76×26 grid, 0.5-cell steps): smooth interpolated
+ * half-cell lattice engine (75×23 grid, 0.5-cell steps): smooth interpolated
  * movement, chomp animation, keyboard + swipe + d-pad input, toggleable AI
  * path overlays, HUD, and `prefers-reduced-motion` support (snapped movement,
  * no chomp/blink).
